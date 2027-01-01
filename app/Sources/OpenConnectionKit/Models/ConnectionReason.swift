@@ -109,9 +109,12 @@ extension ConfigurationMirror {
     /// Asks the service why a connection like this one is decided the way it is. It opens no connection and records nothing.
     public func reason(for c: MonitorConnection) async throws -> ConnectionReason {
         guard let backend else { throw StoreError.invalid(tr("Connect the background service first.")) }
-        let program = AppSubject(path: c.processPath, signature: await CodeSignatureInfo.load(path: c.processPath))
+        func subject(_ path: String) async -> AppSubject {
+            AppSubject(path: path, signature: await CodeSignatureInfo.load(path: path)).recognised(as: repository.seenPrograms[path])
+        }
+        let program = await subject(c.processPath)
         var helper: AppSubject?
-        if let via = c.via { helper = AppSubject(path: via, signature: await CodeSignatureInfo.load(path: via)) }
+        if let via = c.via { helper = await subject(via) }
         let address = PolicyValidator.isValid(Destination(.ip, c.remoteAddress)) ? c.remoteAddress : nil
         let request = ExplainRequest(
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,

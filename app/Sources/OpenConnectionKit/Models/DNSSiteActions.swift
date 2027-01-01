@@ -48,7 +48,7 @@ extension RuleRepository {
         }
         let names = Set(sites.map { $0.lowercased() })
         let entries = myBlockedRules.filter { $0.destination?.value.map { names.contains($0.lowercased()) } == true }
-        guard let ranking = ranking(inProfile: activeProfileID, readSignature: { CodeSignatureInfo.read(path: $0) }) else { return said }
+        guard let ranking = ranking(inProfile: activeProfileID, readSignature: { CodeSignatureInfo.known(path: $0) }) else { return said }
         let reached = entries.filter { entry in
             var asked = entry
             asked.groupID = nil

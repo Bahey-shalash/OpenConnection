@@ -11,7 +11,12 @@ import PolicyWire
     /// Local history store (demonstration and tests).
     public var source: (any HistorySource)?
     /// The policy service's statistics. When set it is used instead of `source`.
-    public var trafficSource: (any TrafficSource)? { didSet { lastDenials = nil } }
+    public var trafficSource: (any TrafficSource)? {
+        didSet {
+            lastDenials = nil
+            seenPrograms.forget()
+        }
+    }
     public private(set) var connections: [MonitorConnection] = []
     /// What was blocked in the last 24 hours, the newest of each app and place, newest first. Asked for by itself: on a busy day the blocked ones
     /// are not among the newest connections, and the pages would say that nothing was blocked.
@@ -52,6 +57,7 @@ import PolicyWire
     public var onRuleUse: (([String: Date]) -> Void)?
     /// Called with every fetched connection, for rule actions such as notifications and sounds.
     public var onConnections: (([MonitorConnection]) -> Void)?
+    @ObservationIgnored let seenPrograms = SeenProgramReader()
     #if OPENCONNECTION_DEVELOPMENT
         /// Demonstration only: gives history connections a location, since the local history store has none.
         public var locate: ((String) -> TrafficLocation?)?
@@ -147,12 +153,6 @@ import PolicyWire
         }
     }
 
-    private static func connectionsQuery(_ preferences: AppSettings.Monitor, since: Date?) -> TrafficConnectionsQuery {
-        var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: mostConnections)
-        if preferences.userScope == .all { query.includeOtherUsers = true }
-        query.seenSince = since.map { Int64($0.timeIntervalSince1970) }
-        return query
-    }
     private func refresh(traffic: any TrafficSource, light: Bool) async {
         let now = clock.now()
         if light { return await refreshLight(traffic: traffic, now: now) }
@@ -160,7 +160,7 @@ import PolicyWire
         let preferences = readPreferences()
         let before = hides
         do {
-            let query = Self.connectionsQuery(preferences, since: preferences.range.seconds.map { now.addingTimeInterval(-$0) })
+            let query = PickedConnections.query(preferences, since: preferences.range.seconds.map { now.addingTimeInterval(-$0) })
             async let rows = traffic.connections(query)
             async let overview = traffic.overview()
             async let series = traffic.series(MonitorAggregator.seriesQuery(range: preferences.range, now: now, userScope: preferences.userScope))
@@ -168,6 +168,7 @@ import PolicyWire
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now, userScope: preferences.userScope))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             let older = try await PickedConnections.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
+            await seenPrograms.read(from: traffic, uptime: clock.uptime())
             guard before == hides else { return }
             isNarrowedCut = !older.isAll
             await adopt(rows: r, older: older.rows, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
@@ -194,24 +195,18 @@ import PolicyWire
         // The first reading catches up on the time before the app ran. A later one goes back far enough to miss nothing.
         let since =
             connectionsReadAt.map { min($0, now.addingTimeInterval(-Self.panelSeconds)) } ?? preferences.range.seconds.map { now.addingTimeInterval(-$0) }
+        await seenPrograms.read(from: traffic, uptime: clock.uptime())
         let before = hides
         do {
-            let list = try await traffic.connections(Self.connectionsQuery(preferences, since: since)).map(MonitorConnection.init(traffic:))
+            let list = try await traffic.connections(PickedConnections.query(preferences, since: since)).map(MonitorConnection.init(traffic:))
             guard before == hides else { return }
             connectionsReadAt = now
             onConnections?(list)
-            take(Self.forPanel(list, before: connections, now: now))
+            take(PickedConnections.forPanel(list, before: connections, now: now))
             fetched()
         } catch { failed(error) }
     }
-    /// What the menu bar panel shows the moment it opens: who talked in the last five minutes and what was blocked last.
-    private static func forPanel(_ list: [MonitorConnection], before: [MonitorConnection] = [], now: Date) -> [MonitorConnection] {
-        let known = Set(list.map(\.id))
-        let all = (list + before.filter { !known.contains($0.id) }).sorted { $0.lastSeen > $1.lastSeen }
-        let blocked = Set(all.filter { $0.outcome == .denied }.prefix(panelBlocked).map(\.id))
-        return all.filter { now.timeIntervalSince($0.lastSeen) <= panelSeconds || blocked.contains($0.id) }
-    }
-    private static let panelSeconds: TimeInterval = 300, panelBlocked = 20
+    fileprivate static let panelSeconds: TimeInterval = 300
     /// The history was erased: nothing that was read before stays, and the next refresh reads everything.
     func forget() {
         hides += 1
@@ -221,7 +216,7 @@ import PolicyWire
     }
     /// No window is open: lets go of the rows and charts the pages showed. They are fetched again when one opens.
     func rest() {
-        connections = Self.forPanel(connections, now: clock.now())
+        connections = PickedConnections.forPanel(connections, now: clock.now())
         chart = []
         lastDenials = nil
     }
@@ -374,7 +369,20 @@ import PolicyWire
 @MainActor private enum PickedConnections {
     /// As many as the longest list of them on a page has.
     static let shownDenials = 8
-    private static let mostDenials = 50
+    private static let mostDenials = 50, panelBlocked = 20
+    /// What the menu bar panel shows the moment it opens: who talked in the last five minutes and what was blocked last.
+    static func forPanel(_ list: [MonitorConnection], before: [MonitorConnection] = [], now: Date) -> [MonitorConnection] {
+        let known = Set(list.map(\.id))
+        let all = (list + before.filter { !known.contains($0.id) }).sorted { $0.lastSeen > $1.lastSeen }
+        let blocked = Set(all.filter { $0.outcome == .denied }.prefix(panelBlocked).map(\.id))
+        return all.filter { now.timeIntervalSince($0.lastSeen) <= MonitorFeed.panelSeconds || blocked.contains($0.id) }
+    }
+    static func query(_ preferences: AppSettings.Monitor, since: Date?) -> TrafficConnectionsQuery {
+        var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: MonitorFeed.mostConnections)
+        if preferences.userScope == .all { query.includeOtherUsers = true }
+        query.seenSince = since.map { Int64($0.timeIntervalSince1970) }
+        return query
+    }
     /// The list is cut to the newest connections, and what it is narrowed to may be older than all of them: of hundreds blocked in a day the page
     /// showed a handful. The service is asked for those by themselves. `isAll`: together with `newest` they are all there are.
     static func behindTheCut(

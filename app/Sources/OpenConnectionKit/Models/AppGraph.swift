@@ -286,6 +286,9 @@ public struct AppPorts {
                     isIncoming: c.direction == .incoming)
             }
         }
+        monitor.feed.seenPrograms.onChange = { [store] programs in
+            store.repository.seenPrograms = Dictionary(programs.map { ($0.identity.path, $0) }, uniquingKeysWith: { $1 })
+        }
         monitor.feed.listedRules = { [store] in store.repository.listedRules }
         monitor.feed.onRuleUse = { [store] used in for (id, date) in used { store.recordUse(ruleID: id, at: date) } }
         dns.includeOtherUsers = { [monitor] in monitor.userScope == .all }

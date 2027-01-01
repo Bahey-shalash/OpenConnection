@@ -122,7 +122,7 @@ extension TemporaryVerdictsTests {
         rules += (0..<14_800).map { domainRule(.deny, "other-\($0).test", process: second, id: "other-\($0)") }
         let ranking = TemporaryVerdictRanking(
             rules: RuleList(rules), policy: Policy(rules: [Rule](), mode: .interactive), lists: [], profileID: nil, now: Date(timeIntervalSince1970: 1),
-            readSignature: { _ in CodeSignatureInfo(identifier: "com.example.first", teamIdentifier: "ABCDE12345") })
+            readSubject: { AppSubject(path: $0, codeIdentifier: "com.example.first", teamIdentifier: "ABCDE12345") })
         let row = [connections(to: "place-1.example.org")[0]]
         let verdict = try VerdictRequest.of(.deny, row, .process, "First", nil, .fiveMinutes).draft(at: ranking.now, session: { nil })
         let change = ranking.change(for: verdict, over: row)

@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import SharedTestSupport
 import Testing
@@ -11,6 +12,10 @@ import Testing
 struct AppAccessTests {
     private let tool = AppSubject(path: "/opt/tool")
     private let signed = AppSubject(path: "/Applications/Mail.app/Contents/MacOS/Mail", codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456")
+
+    private let signature = CodeSignatureInfo(identifier: "com.example.mail", teamIdentifier: "TEAM123456")
+    /// The filter checked the signature every time.
+    private var checked: SeenProgram { .seen(signed.path, as: signature) }
 
     private func repository(_ mode: OperationMode = .interactive) -> RuleRepository {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -193,11 +198,11 @@ struct AppAccessTests {
     @Test("a signed app is named by its developer's signature, or by its path when the setting says so")
     func signedAppIsNamedByItsSignature() throws {
         let repository = repository()
+        let signed = signed.recognised(as: checked)
         try repository.setAccess(.allow, for: signed, pathOnly: false)
         let rule = try #require(repository.rules.first)
         #expect(rule.process == IdentityPattern(codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456", requireTrustedSignature: true))
-        var moved = signed
-        moved.path = "/Applications/Old/Mail.app/Contents/MacOS/Mail"
+        let moved = AppSubject(path: "/Applications/Old/Mail.app/Contents/MacOS/Mail", codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456")
         #expect(standing(moved, in: repository)?.access == .allow, "the decision survives a move")
         let impostor = AppSubject(path: signed.path, codeIdentifier: "com.example.mail", teamIdentifier: "OTHER56789")
         #expect(standing(impostor, in: repository)?.access == .ask, "another developer's program is not the app")
@@ -207,6 +212,81 @@ struct AppAccessTests {
 }
 
 extension AppAccessTests {
+    /// What the filter says of the program; the file shows the signature in every case.
+    private enum Report: CaseIterable { case notYet, checked, unchecked, both }
+    private func seen(_ report: Report) -> SeenProgram? {
+        switch report {
+        case .notYet: nil
+        case .checked: checked
+        case .unchecked: .seen(signed.path, as: nil)
+        case .both: .seen(signed.path, as: signature, varies: true)
+        }
+    }
+    private func answer(_ signature: CodeSignatureInfo?, _ path: String? = nil, in repository: RuleRepository) throws -> Action {
+        let process = AppSubject(path: path ?? signed.path).recognised(as: .seen(path ?? signed.path, as: signature))
+        return try verdict(process, to: "api.example.com", in: repository)
+    }
+
+    // The app reads the signature from the file. The filter passes it on only when it could check the running program.
+    @Test("a decision on the Apps page holds however the filter reports the app", arguments: Report.allCases, [AppAccess.allow, .block])
+    private func decisionHoldsHoweverTheFilterReports(report: Report, access: AppAccess) throws {
+        let repository = repository()
+        let subject = signed.recognised(as: seen(report))
+        try repository.setAccess(access, for: subject, pathOnly: false)
+        if report != .checked { #expect(try answer(nil, in: repository) == access.action) }
+        if report != .unchecked { #expect(try answer(signature, in: repository) == access.action) }
+        #expect(standing(subject, in: repository)?.access == access)
+        #expect(repository.rules.first?.process?.path == (report == .checked ? nil : signed.path))
+        let other: AppAccess = access == .allow ? .block : .allow
+        try repository.setAccess(other, for: subject, pathOnly: false)
+        #expect(standing(subject, in: repository)?.access == other)
+        #expect(repository.rules.count == 1, "the other choice takes its place")
+    }
+
+    @Test("blocking again by location keeps an older block by signature, which holds the app in other folders")
+    func blockBySignatureIsNotGivenUp() throws {
+        let repository = repository()
+        let moved = "/Applications/Old/Mail.app/Contents/MacOS/Mail"
+        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        #expect(try answer(signature, moved, in: repository) == .deny)
+        try repository.setAccess(.block, for: signed.recognised(as: seen(.both)), pathOnly: false)
+        #expect(try answer(signature, moved, in: repository) == .deny)
+        #expect(try answer(nil, in: repository) == .deny)
+        try repository.setAccess(.allow, for: signed.recognised(as: seen(.both)), pathOnly: false)
+        #expect(repository.rules.count == 1, "one choice takes both away")
+    }
+
+    @Test("an app is shown as blocked only when it is blocked however the filter sees it")
+    func blockedIsSaidOnlyWhenItAlwaysHolds() throws {
+        let repository = repository(.silentAllow)
+        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        #expect(standing(signed.recognised(as: checked), in: repository)?.access == .block)
+        #expect(standing(signed.recognised(as: seen(.both)), in: repository)?.access == .allow)
+        #expect(standing(signed.recognised(as: seen(.unchecked)), in: repository)?.access == .allow)
+    }
+
+    @Test("allowing a program that the filter did not recognise as the real app leaves the real app blocked")
+    func claimedSignatureDeletesNoBlock() throws {
+        let repository = repository()
+        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        let path = "/Users/someone/Downloads/Mail"
+        let copy = AppSubject(path: path, signature: signature).recognised(as: .seen(path, as: nil))
+        try repository.setAccess(.allow, for: copy, pathOnly: false)
+        #expect(try answer(signature, in: repository) == .deny)
+        #expect(try answer(nil, path, in: repository) == .allow)
+    }
+
+    @Test("a certificate that Apple did not issue names nobody's team")
+    func selfMadeCertificateIsNamedByPath() {
+        var signature = CodeSignatureInfo(identifier: "com.example.mail", teamIdentifier: "TEAM123456")
+        signature.adHoc = true
+        let subject = AppSubject(path: "/Users/someone/Downloads/Mail", signature: signature)
+        #expect(subject.claimedPattern(pathOnly: false) == IdentityPattern(path: subject.path))
+        let real = IdentityPattern(codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        #expect(!subject.isNamed(by: real), "a rule about the real app is not about this one")
+        #expect(signed.isNamed(by: real))
+    }
+
     @Test("only a decision to block the whole app stops its places for good, not the choice for new apps")
     func wholeAppBlockStopsItsPlaces() {
         let decided = AppStanding(access: .block, ruleID: "r", exceptions: 0)

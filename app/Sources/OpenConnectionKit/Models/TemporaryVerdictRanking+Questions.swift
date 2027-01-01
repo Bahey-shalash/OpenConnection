@@ -16,7 +16,7 @@ extension TemporaryVerdictRanking {
         /// The server's port; for an incoming connection the one of this Mac.
         var port: UInt16?
         var user = getuid()
-        /// Asked without the signature: the filter passes on none that it could not check against the running program.
+        /// Asked without the signature of a program that is not always recognised by it.
         var isBare = false
     }
 
@@ -37,15 +37,17 @@ extension TemporaryVerdictRanking {
         }
         let claimed = claim(verdict, connections, paths, others, aiming: aiming)
         if rules.count > individual.count { others += packed(at: claimed.probes, asksLists: asksLists) }
-        let probes = claimed.probes + (verdict.action == .deny ? unsigned(claimed.probes) : [])
-        let asked = narrowed(probes, others, about: verdict, byName: asksLists)
+        let asked = narrowed(claimed.probes + unsigned(claimed.probes), others, about: verdict, byName: asksLists)
         return (asked.probes, asked.rules, claimed.isWhole)
     }
-    /// A signature read from the file is not proof of what the filter will see, so a block of a signed program has to hold without it too. An
-    /// allow does not: one that the filter cannot follow lets nothing through.
+    /// A signature read from the file is not proof of what the filter will see, and some programs it saw with theirs and without. What is said of
+    /// such a program has to hold both ways.
     private func unsigned(_ probes: [Probe]) -> [Probe] {
         probes.filter { probe in
-            [probe.path, probe.via].compactMap { $0 }.map(identity).contains { $0.codeIdentifier != nil || $0.teamIdentifier != nil }
+            [probe.path, probe.via].compactMap { $0 }.contains { path in
+                let identity = identity(path)
+                return !subject(path).isSettled && (identity.codeIdentifier != nil || identity.teamIdentifier != nil)
+            }
         }.map { probe in
             var probe = probe
             probe.isBare = true
@@ -233,7 +235,12 @@ extension TemporaryVerdictRanking {
     /// The program as the engine saw it. A monitor's row carries no signature, so it is read here.
     func identity(_ path: String) -> ProcessIdentity {
         if let known = work.identities[path] { return known }
-        var identity = subject(path).process
+        let subject = subject(path)
+        var identity = subject.process
+        if subject.seen != nil {
+            work.identities[path] = identity
+            return identity
+        }
         // A program that cannot be read now is the one the rules that name its path say it is.
         if identity.codeIdentifier == nil || identity.teamIdentifier == nil {
             let own = rules.individual.flatMap { [$0.process, $0.helper] }.compactMap { $0 }.filter { AppSubject.isSame($0.path, path) }
@@ -244,5 +251,10 @@ extension TemporaryVerdictRanking {
         work.identities[path] = identity
         return identity
     }
-    func subject(_ path: String) -> AppSubject { AppSubject(path: path, signature: readSignature(path)) }
+    func subject(_ path: String) -> AppSubject {
+        if let known = work.subjects[path] { return known }
+        let subject = readSubject(path)
+        work.subjects[path] = subject
+        return subject
+    }
 }

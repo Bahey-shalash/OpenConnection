@@ -36,8 +36,8 @@ extension TemporaryVerdictRanking {
             return AppStanding.coversWholeApp(whole)
         }
     }
-    /// The same program, place and everything else. For good, a rule that holds the program to a signature this one does not is kept: it says
-    /// less. A verdict with an end may have been narrowed to fit under other rules, and is still the same choice made before.
+    /// The same program, place and everything else. For good, a rule by signature alone is kept beside one by path: it holds the program in other
+    /// folders too. A verdict with an end may have been narrowed to fit under other rules, and is still the same choice made before.
     private static func saysTheSame(_ old: Rule, _ verdict: Rule, asTimer: Bool) -> Bool {
         let isNamedAlike = asTimer || isNoCloser(old.process, than: verdict.process) && isNoCloser(old.helper, than: verdict.helper)
         return isNamedAlike && old.destination == verdict.destination
@@ -45,7 +45,14 @@ extension TemporaryVerdictRanking {
             && old.ports == nil && old.transport == nil && old.protocolNumber == nil
     }
     private static func isNoCloser(_ old: IdentityPattern?, than new: IdentityPattern?) -> Bool {
-        old == new || old?.codeIdentifier == nil && old?.teamIdentifier == nil
+        old == new || old?.path != nil || old?.codeIdentifier == nil && old?.teamIdentifier == nil
+    }
+    /// Whether `old` still holds where the filter cannot check the program's signature, and `new`, which says the same, does not.
+    func holdsMore(_ old: Rule, than new: Rule) -> Bool {
+        [(old.process, new.process), (old.helper, new.helper)].contains { old, new in
+            guard let old, let new, old.codeIdentifier == nil, new.codeIdentifier != nil else { return false }
+            return !subject(path(of: old)).isSettled
+        } && old.action == new.action
     }
     private static func ends(_ old: Lifetime?, noLaterThan new: Lifetime) -> Bool {
         guard let old, old.kind == new.kind else { return false }

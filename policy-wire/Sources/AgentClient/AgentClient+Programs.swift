@@ -7,6 +7,11 @@ extension AgentClient {
     public func programAccessLog() async throws -> [ProgramAccessEntry] {
         try await call { proxy, reply in Self.optional(proxy.programAccessLog?(withReply: reply), else: reply) }
     }
+    /// How this user's programs were recognised when they connected since the service started.
+    public func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply {
+        let payload = try WireCoding.encoder.encode(query)
+        return try await call { proxy, reply in Self.optional(proxy.seenPrograms?(payload: payload, withReply: reply), else: reply) }
+    }
     /// Why a connection is allowed, blocked or asked about, by the rules in force now.
     public func explain(_ request: ExplainRequest) async throws -> ExplainReply {
         let payload = try WireCoding.encoder.encode(request)

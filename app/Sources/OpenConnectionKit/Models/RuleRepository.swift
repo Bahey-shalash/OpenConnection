@@ -39,6 +39,8 @@ import PolicyWire
     @ObservationIgnored var onReplaced: () -> Void = {}
     /// Temporary rules that ran out, kept so they can be made permanent. Not saved across launches.
     public internal(set) var expiredTemporary: [Rule] = []
+    /// How the filter recognised the programs that connected, by path: what a rule about one is compared with. Empty while the service is away.
+    public internal(set) var seenPrograms: [String: SeenProgram] = [:]
     /// Rules the service stored that are not here yet. When one appears it starts out unapproved.
     @ObservationIgnored var unapprovedWhenSeen = Set<String>()
     @ObservationIgnored weak var link: (any ConfigurationLink)?

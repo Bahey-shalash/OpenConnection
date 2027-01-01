@@ -77,7 +77,7 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
     case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog, proposeRule
-    case setErasesOnRemoval, setFocus, focusStatus, takeHeldQuestions, blocklistEntries
+    case setErasesOnRemoval, setFocus, focusStatus, takeHeldQuestions, blocklistEntries, seenPrograms
 
     public var authority: OperationAuthority {
         switch self {
@@ -86,7 +86,7 @@ public enum AgentOperation: String, CaseIterable, Sendable {
             .blocklistEntries:
             OperationAuthority(.boundConnection)
         case .history, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview, .ruleUsage, .dnsLog, .trafficGeoSummary, .trafficDestinations,
-            .trafficNewActivity:
+            .trafficNewActivity, .seenPrograms:
             OperationAuthority(.boundConnection, origin: .access(.readHistory))
         // Hiding changes only the caller's own view of its own rows. DNS pushes would go on after a permission ended.
         case .hide, .hideConnections, .subscribeToDNS: OperationAuthority(.boundConnection, origin: .app)

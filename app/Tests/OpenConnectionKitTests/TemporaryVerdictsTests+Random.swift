@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -52,10 +53,24 @@ private struct Claim {
     var mayAsk = false
 }
 
+/// How the filter reports the signed program. The file shows its signature in every case.
+private enum Report: CaseIterable {
+    /// It has not connected yet, so either may come.
+    case unknown
+    case checked, unchecked, both
+    var ways: [Bool] {
+        switch self {
+        case .checked: [true]
+        case .unchecked: [false]
+        case .unknown, .both: [true, false]
+        }
+    }
+}
+
 @MainActor private struct RandomWorld {
     private static let programs = ["/bin/app", "/usr/bin/tool"]
     private static let helper = "/usr/bin/ssh"
-    /// One program is signed by a developer, so verdicts and some rules name it by that and not by its path.
+    /// One program is signed by a developer, so some rules name it by that, and verdicts where the filter always reported it.
     private static let signed = "/usr/bin/tool"
     private static let signature = CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345")
     private static func read(_ path: String) -> CodeSignatureInfo? { path == signed ? signature : nil }
@@ -68,15 +83,21 @@ private struct Claim {
     private let verdicts: TemporaryVerdicts
     private let history: ChangeHistory
     private var untouched: [Rule] = []
+    private let report: Report
 
     init(seed: UInt64) throws {
         dice = Dice(state: seed)
+        report = Report.allCases[Int(seed % 4)]
         let clock = ManualClock()
         store = makeStore(clock)
         verdicts = TemporaryVerdicts(store: store)
         verdicts.loginSessionID = { "s1" }
         verdicts.readSignature = Self.read
         history = ChangeHistory(repository: store.repository, clock: clock)
+        if report != .unknown {
+            store.repository.seenPrograms[Self.signed] =
+                .seen(Self.signed, as: report == .unchecked ? nil : Self.signature, varies: report == .both ? true : nil)
+        }
         try store.repository.addProfile(Profile(id: "work", name: "Work", mode: .interactive))
         try addLists()
         for _ in 0..<Int.random(in: 1...6, using: &dice) { try addRule() }
@@ -293,9 +314,8 @@ private struct Claim {
         // A click about a name says nothing about what comes in from its address.
         if claim.level == .host || claim.level == .domain { asked = asked.filter { $0.direction != .incoming } }
         for _ in 0..<24 { asked.append(inside(claim).connection) }
-        // The filter passes a signature on only when it could check it against the running program, so a block has to hold either way.
-        let ways = claim.action == .deny ? [true, false] : [true]
-        return asked.flatMap { c in ways.compactMap { reported in answered(otherwise: claim, c, reported: reported, by: &engine) } }
+        // The filter passes a signature on only when it could check it against the running program, so what is said has to hold either way.
+        return asked.flatMap { c in report.ways.compactMap { reported in answered(otherwise: claim, c, reported: reported, by: &engine) } }
     }
     private func answered(otherwise claim: Claim, _ c: MonitorConnection, reported: Bool, by engine: inout PolicyEngine) -> String? {
         // Allowing a whole program lifts no list.

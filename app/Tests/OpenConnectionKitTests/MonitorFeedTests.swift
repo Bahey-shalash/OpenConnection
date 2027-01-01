@@ -128,4 +128,55 @@ import Testing
         await feed.refresh(background: true)
         #expect(feed.hasData)
     }
+
+    private let recognised = SeenProgram.seen("/opt/tool", as: CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345"))
+
+    @Test("how the filter recognised the programs is handed on once for each change, by a quiet poll too")
+    func seenProgramsAreHandedOnWhenTheyChange() async {
+        traffic.seen = SeenProgramsReply(revision: UUID(), programs: [recognised])
+        let model = MonitorScreenModel(clock: clock)
+        let feed = model.feed
+        feed.trafficSource = traffic
+        var handed: [[SeenProgram]] = []
+        feed.seenPrograms.onChange = { handed.append($0) }
+        for _ in 0..<2 {
+            await feed.refresh(background: true)
+            await feed.refresh(background: false)
+            clock.advance(by: 30)
+        }
+        #expect(handed == [[recognised]])
+        traffic.seen = SeenProgramsReply(revision: UUID(), programs: [])
+        await feed.refresh(background: true)
+        #expect(handed == [[recognised], []], "a service that started again has seen nothing yet")
+    }
+
+    @Test("a service without that call is not asked with every poll, and the connections are read all the same")
+    func anOlderServiceIsNotAskedForSeenProgramsEachTime() async {
+        let feed = makeFeed()
+        for _ in 0..<5 {
+            await feed.refresh(background: true)
+            clock.advance(by: 30)
+        }
+        #expect(traffic.seenQueries.count == 1)
+        #expect(traffic.connectionCalls == 5 && feed.hasData)
+        clock.advance(by: 300)
+        await feed.refresh(background: true)
+        #expect(traffic.seenQueries.count == 2)
+    }
+
+    @Test("what one service saw is forgotten with it")
+    func seenProgramsGoWithTheirService() async {
+        traffic.seen = SeenProgramsReply(revision: UUID(), programs: [recognised])
+        let feed = makeFeed()
+        var known: [SeenProgram] = []
+        feed.seenPrograms.onChange = { known = $0 }
+        await feed.refresh(background: true)
+        #expect(known == [recognised])
+        let next = FakeTraffic()
+        feed.trafficSource = next
+        #expect(known.isEmpty)
+        clock.advance(by: 30)
+        await feed.refresh(background: true)
+        #expect(next.seenQueries == [nil], "it is asked for all it has")
+    }
 }

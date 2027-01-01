@@ -2,6 +2,7 @@ import Foundation
 import Security
 import CryptoKit
 import AppKit
+import os
 
 /// Who signed a program, read from its signature on disk for the monitor's inspector. The contents are not validated (that
 /// hashes every file of a large app); the filter checks signatures itself when it decides. Who signed it is checked: a file can claim any
@@ -85,15 +86,25 @@ public struct CodeSignatureInfo: Equatable, Sendable {
             (changed, nanoseconds) = (found.st_ctimespec.tv_sec, found.st_ctimespec.tv_nsec)
         }
     }
-    @MainActor private static var cache: [String: (file: FileState?, info: CodeSignatureInfo?)] = [:]
-    @MainActor static func forgetAll() { cache = [:] }
-    /// `read` off the main thread, remembered until the app rests without a window or another program stands there.
-    @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
+    private struct Kept {
+        let file: FileState?, info: CodeSignatureInfo?
+    }
+    private static let cache = OSAllocatedUnfairLock(initialState: [String: Kept]())
+    static func forgetAll() { cache.withLock { $0 = [:] } }
+    private static func kept(_ path: String, _ file: FileState?) -> Kept? { cache.withLock { $0[path] }.flatMap { $0.file == file ? $0 : nil } }
+    /// `read`, remembered until the app rests without a window or another program stands there. For what has to answer at once.
+    public static func known(path: String) -> CodeSignatureInfo? {
         let file = FileState(path: path)
-        if let hit = cache[path], hit.file == file { return hit.info }
-        let value = await Task.detached(priority: .utility) { read(path: path) }.value
-        cache[path] = (file, value)
-        KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path)
+        if let hit = kept(path, file) { return hit.info }
+        let value = read(path: path)
+        cache.withLock { $0[path] = Kept(file: file, info: value) }
+        return value
+    }
+    /// The same with the reading off the main thread.
+    @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
+        if let hit = kept(path, FileState(path: path)) { return hit.info }
+        let value = await Task.detached(priority: .utility) { known(path: path) }.value
+        if value?.adHoc != true { KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path) }
         return value
     }
 

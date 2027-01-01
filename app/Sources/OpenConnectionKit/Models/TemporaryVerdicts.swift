@@ -49,6 +49,8 @@ public enum BlockedStanding: Equatable, Sendable {
 /// lifetime and a recognisable origin; "Cancel Timer" deletes the rule. No service call exists for them.
 @MainActor @Observable public final class TemporaryVerdicts {
     nonisolated public static let originPrefix = "controlcenter:"
+    /// After the id of a verdict, for its second rule (`TemporaryVerdictRanking.Change.bare`).
+    nonisolated static let bareSuffix = ".bare"
     nonisolated public static let duration: TimeInterval = 300
     private let store: RuleStore
     /// Login-session identifier for "Until Logout" (the authenticated session when connected, a synthetic one in simulation).
@@ -56,8 +58,8 @@ public enum BlockedStanding: Equatable, Sendable {
     public var lastError: String?
     /// The rule of the last choice that holds as it was said, for the row it was made on. Nil when it does not.
     private(set) var made: String?
-    /// Reads a program's signature, by which some rules name it.
-    var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    /// Reads the signature of a program that has not connected since the service started, by which some rules name it.
+    var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) }
 
     public init(store: RuleStore) { self.store = store }
 
@@ -65,11 +67,13 @@ public enum BlockedStanding: Equatable, Sendable {
         let now = store.now
         return store.rules.individual.compactMap { r in
             guard r.id.hasPrefix(Self.originPrefix), let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
-                let d = lifetime.deadline, r.action != .ask
+                let d = lifetime.deadline, r.action != .ask, !isSecond(r.id)
             else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
         }.sorted { $0.deadline < $1.deadline }
     }
+    /// Whether the rule goes with another one, which stands for both.
+    private func isSecond(_ id: String) -> Bool { id.hasSuffix(Self.bareSuffix) && store.repository.rule(String(id.dropLast(Self.bareSuffix.count))) != nil }
     /// Asked of the rules as they stand, each time the row is shown: the heading of its menu and what the menu does come from the same answer.
     public func standing(of c: MonitorConnection) -> BlockedStanding {
         let listed = c.host != nil && store.repository.isOnBlocklist(c)
@@ -131,7 +135,7 @@ public enum BlockedStanding: Equatable, Sendable {
     private func isNamed(_ path: String, by pattern: IdentityPattern?) -> Bool {
         if let named = pattern?.path, !AppSubject.isSame(named, path) { return false }
         if pattern?.path != nil, pattern?.codeIdentifier == nil { return true }
-        return AppSubject(path: path, signature: readSignature(path)).isNamed(by: pattern)
+        return store.repository.subject(of: path, signature: readSignature).isNamed(by: pattern)
     }
     static func title(_ r: Rule) -> String {
         var who = r.process.map { RuleSummary.processName($0) }
@@ -154,7 +158,7 @@ public enum BlockedStanding: Equatable, Sendable {
         return ranking
     }
     func draft(_ request: VerdictRequest) throws -> Rule {
-        try request.draft(at: store.now, session: loginSessionID)
+        try request.draft(at: store.now, session: loginSessionID, naming: store.repository.pattern(for:))
     }
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
@@ -206,7 +210,7 @@ public enum BlockedStanding: Equatable, Sendable {
             }
             let change = ranking(for: request)?.change(for: verdict, over: request.connections) ?? TemporaryVerdictRanking.Change(add: verdict)
             // The new rule first: if it cannot be saved, the old decision still stands.
-            _ = try store.add(change.add, approved: true)
+            _ = try store.add([change.add, change.bare].compactMap { $0 }, approved: true)
             if !change.remove.isEmpty { try store.delete(ruleIDs: change.remove) }
             if let subject = change.closes { try store.repository.closePlaces(of: subject, comingInToo: true) }
             // Asked about what was clicked: the rule that was added may have had to be narrower than that.
@@ -277,7 +281,7 @@ public enum BlockedStanding: Equatable, Sendable {
     }
     public func cancel(_ id: String) {
         do {
-            try store.delete(ruleIDs: [id])
+            try store.delete(ruleIDs: [id] + [id + Self.bareSuffix].filter { store.repository.rule($0) != nil })
             lastError = nil
         } catch { lastError = errorText(error) }
     }

@@ -4,7 +4,7 @@ import PolicyCore
 
 /// Whether the rules in force today let a program reach a server, for the Destinations list. It is worked out with the
 /// policy engine on a made-up flow for the recorded program, server and port, so it follows the same precedence as live
-/// traffic. Rules that name a program by signature are matched when the caller passes the signature of the recorded path.
+/// traffic. Rules that name a program by signature are matched when the caller passes the recorded path with its signature.
 public struct DestinationStatus: Equatable, Sendable {
     public enum Kind: String, Sendable { case blocked, allowed, unknown }
     public var kind: Kind
@@ -37,12 +37,14 @@ public struct DestinationStatus: Equatable, Sendable {
         for record in records {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
             let named = !IPAddressSyntax.isValid(record.destination)
-            let flow = Flow(
-                id: "destination-" + record.key, process: (subjects[record.processPath] ?? AppSubject(path: record.processPath)).process, userID: getuid(),
-                direction: .outgoing, transport: .tcp,
-                remoteAddress: address, remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID,
-                timestamp: now)
-            let d = engine.evaluate(flow)
+            let decisions = (subjects[record.processPath] ?? AppSubject(path: record.processPath)).appearances.map { process in
+                engine.evaluate(
+                    Flow(
+                        id: "destination-" + record.key, process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address,
+                        remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID, timestamp: now))
+            }
+            // Blocked is said only of a program that is blocked however the filter sees it.
+            let d = decisions.first { $0.action != .deny } ?? decisions[0]
             let decided = d.selectionStatus != .operationMode && d.selectionStatus != .filterDisabled && d.selectionStatus != .unresolved
             guard decided, d.action != .ask else {
                 result[record.key] = .unknown
@@ -82,8 +84,9 @@ extension RuleRepository {
         statuses(of: [record], inProfile: profileID)[record.key] ?? .unknown
     }
     public func statuses(of records: [DestinationRecord], inProfile profileID: String? = nil) -> [String: DestinationStatus] {
-        DestinationStatus.evaluate(
-            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: shownGroupNames,
+        let subjects = Dictionary(records.map { ($0.processPath, subject(of: $0.processPath) { _ in nil }) }, uniquingKeysWith: { a, _ in a })
+        return DestinationStatus.evaluate(
+            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: shownGroupNames, subjects: subjects,
             localRanges: settings.monitor.additionalLocalRanges, at: now)
     }
 
@@ -100,22 +103,21 @@ extension RuleRepository {
 
     /// The rules that oppose each other for one program and server: ungrouped, naming only that program, by its path or its signature, and that
     /// destination. The signature is read only for a rule that names one.
-    private static func pair(
-        _ record: DestinationRecord, _ target: Destination,
-        readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
-    ) -> (Rule) -> Bool {
-        { r in
-            guard r.presentation == nil, r.groupID == nil, same(r.destination, target), r.ports == nil, r.helper == nil, let process = r.process else {
+    private func pair(_ record: DestinationRecord, _ target: Destination, readSignature: @escaping (String) -> CodeSignatureInfo?) -> (Rule) -> Bool {
+        { [self] r in
+            guard r.presentation == nil, r.groupID == nil, Self.same(r.destination, target), r.ports == nil, r.helper == nil, let process = r.process else {
                 return false
             }
             if process.codeIdentifier == nil { return AppSubject.isSame(process.path, record.processPath) }
-            let signed = AppSubject(path: record.processPath, signature: readSignature(record.processPath)).pattern(pathOnly: false)
+            let signed = subject(of: record.processPath, signature: readSignature).claimedPattern(pathOnly: false)
             return signed.path == nil && process == signed
         }
     }
 
     /// Whether a rule decides about this app at this site and about nothing else, so that it can go without changing more.
-    func isOnly(_ rule: Rule, about record: DestinationRecord) -> Bool { Self.pair(record, Self.exactDestination(record.destination))(rule) }
+    func isOnly(_ rule: Rule, about record: DestinationRecord) -> Bool {
+        pair(record, Self.exactDestination(record.destination), readSignature: CodeSignatureInfo.known)(rule)
+    }
 
     /// The list "My Blocklist", when there is one. A list from a file or the web may have the same name.
     var ownBlocklist: RuleGroup? {
@@ -292,14 +294,14 @@ extension RuleRepository {
 
     /// Denies one program's connections to one server, in every profile. Allow rules this list made for the same pair are removed so the block holds.
     @discardableResult public func blockForProgram(
-        _ record: DestinationRecord, readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+        _ record: DestinationRecord, readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) }
     ) throws -> Rule {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
-        let pair = Self.pair(record, target, readSignature: readSignature)
+        let pair = pair(record, target, readSignature: readSignature)
+        let rule = rule(.deny, record, target)
         let opposing = rules.filter { $0.action == .allow && $0.enabled != false && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
-        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) && Self.isByPath($0) }
-        let rule = Self.rule(.deny, record, target)
+        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) && Self.isNamedAlike($0, rule) }
         return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
     }
 
@@ -307,20 +309,20 @@ extension RuleRepository {
     /// made by `blockForProgram` for the pair is removed). Its priority is at least High, so it overrides blocklists.
     @discardableResult public func allow(
         _ record: DestinationRecord, inProfile profileID: String?,
-        readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+        readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) }
     ) throws -> Rule {
         try guardEditing()
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
-        let pair = Self.pair(record, target, readSignature: readSignature)
+        let pair = pair(record, target, readSignature: readSignature)
+        var rule = rule(.allow, record, target)
         let opposing =
             profileID == nil
             ? rules.filter { $0.action == .deny && $0.enabled != false && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
         let existing = rules.first {
-            $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && Self.isByPath($0)
+            $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && Self.isNamedAlike($0, rule)
                 && ($0.priority ?? 0) >= Self.destinationAllowPriority
         }
-        var rule = Self.rule(.allow, record, target)
         rule.priority = Self.destinationAllowPriority
         rule.profileID = profileID
         return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
@@ -328,16 +330,16 @@ extension RuleRepository {
 
     /// About what this person's programs send: only such a rule is an action's to take away.
     private static func isAboutWhatGoesOut(_ r: Rule) -> Bool { r.direction != .incoming && (r.userID == nil || r.userID == getuid()) }
-    /// A rule by signature does not stand for the one an action makes: it matches only where the filter could check the signature.
-    private static func isByPath(_ r: Rule) -> Bool { r.process?.codeIdentifier == nil }
+    /// Both by path or both by signature: one by signature matches only where the filter could check it, so it does not stand for one by path.
+    private static func isNamedAlike(_ old: Rule, _ new: Rule) -> Bool { (old.process?.codeIdentifier == nil) == (new.process?.codeIdentifier == nil) }
     /// For good, and of all of that: only such a rule stands for the one an action would make.
     private static func coversAll(_ r: Rule) -> Bool {
         isAboutWhatGoesOut(r) && r.lifetime == nil && r.transport == nil && r.protocolNumber == nil
     }
 
-    private static func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
+    private func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
-        rule.process = IdentityPattern(path: record.processPath)
+        rule.process = pattern(for: record.processPath)
         rule.direction = .outgoing
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         return rule
@@ -360,11 +362,13 @@ extension RuleRepository {
         var kept = ranked
         if var old = existing {
             old.enabled = nil
-            old.priority = max(old.priority ?? RulePriority.regular, ranked.priority ?? RulePriority.regular)
+            old.priority = max(old.priority ?? RulePriority.regular, (change?.bare ?? ranked).priority ?? RulePriority.regular)
             if old != existing { try update(old) }
             kept = old
+            if change?.bare != nil { try add(ranked, approved: true) }
         } else {
             kept = try add(ranked, approved: true)
+            if let bare = change?.bare { try add(bare, approved: true) }
         }
         let replaced = change?.remove ?? removing
         if !replaced.isEmpty { try delete(ruleIDs: replaced) }

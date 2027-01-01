@@ -22,6 +22,7 @@ public actor PolicyCoordinator {
     var held = HeldQuestions()
     /// What the DNS proxy told about names that point to others, for `explain`.
     private(set) var observedAliases = ObservedAliases()
+    private var seen = SeenProgramTable()
     private var ledger = FlowLedger()
     private var endings = FlowEndings()
     private var waits = DecisionWaits()
@@ -100,6 +101,7 @@ public actor PolicyCoordinator {
             return existing.evaluation
         }
         guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
+        seen.note(flow)
         if let running {
             let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engines.evaluate(flow) }
             return .decided(record(decided, of: flow, at: now, isKnown: running == .allowed))
@@ -176,8 +178,11 @@ public actor PolicyCoordinator {
         return engine.evaluate(flow).hideFromMonitor
     }
 
-    /// After the history was erased: `explain` no longer tells which names were looked up.
-    func forgetObservedAliases() { observedAliases = ObservedAliases() }
+    /// After the history was erased: `explain` no longer tells which names were looked up, and nothing which programs connected.
+    func forgetWhatWasSeen() { (observedAliases, seen) = (ObservedAliases(), SeenProgramTable()) }
+    func seenPrograms(_ query: SeenProgramsQuery, for viewer: UInt32, systemAccounts: Bool) -> SeenProgramsReply {
+        seen.answer(query, for: viewer, systemAccounts: systemAccounts)
+    }
 
     // MARK: provider leases
 

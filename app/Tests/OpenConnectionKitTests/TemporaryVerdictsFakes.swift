@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -107,6 +108,16 @@ let verdictSignatures = [
     verdictTool: CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345"),
     verdictHelper: CodeSignatureInfo(identifier: "com.apple.ssh", appleSigned: true)
 ]
+
+extension SeenProgram {
+    /// A program as the filter sees it when it could check the signature that the file shows, or could not.
+    static func seen(_ path: String, as signature: CodeSignatureInfo?, varies: Bool? = nil) -> SeenProgram {
+        SeenProgram(
+            identity: ProcessIdentity(
+                path: path, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier, signatureTrusted: signature.map { _ in true }),
+            varies: varies)
+    }
+}
 
 /// What the engine says about rules, and what of it breaks what a choice promises.
 final class VerdictJudge {
@@ -248,9 +259,12 @@ struct VerdictTable {
     let policy = Policy(
         rules: [Rule](), groups: [RuleGroup(id: "ads", isBlocklist: true), RuleGroup(id: "mine", isBlocklist: true)], mode: .interactive)
     private(set) var rules: [Rule]
+    /// Whether the filter checked the programs' signatures already, so that verdicts name them by those.
+    let isSeen: Bool
 
     /// - Parameter narrow: with a rule for one protocol above the usual rank, which only a stronger verdict gets past.
-    init(narrow: Bool = false) {
+    init(narrow: Bool = false, isSeen: Bool = false) {
+        self.isSeen = isSeen
         var ads = domainRule(.deny, "ads.other.net", id: "entry-ads")
         ads.groupID = "ads"
         var mine = domainRule(.deny, "tracked.other.net", id: "entry-mine")
@@ -262,7 +276,11 @@ struct VerdictTable {
 
     var ranking: TemporaryVerdictRanking {
         TemporaryVerdictRanking(
-            rules: RuleList(rules), policy: policy, lists: ["ads", "mine"], profileID: nil, now: Self.now, readSignature: { verdictSignatures[$0] })
+            rules: RuleList(rules), policy: policy, lists: ["ads", "mine"], profileID: nil, now: Self.now,
+            programs: [verdictTool, verdictHelper, verdictOtherApp], readSubject: { subject($0) })
+    }
+    private func subject(_ path: String) -> AppSubject {
+        AppSubject.of(path, seen: isSeen ? .seen(path, as: verdictSignatures[path]) : nil) { verdictSignatures[$0] }
     }
 
     /// Returns whether it claims that the choice holds. Only verdicts: the Apps page needs the store.
@@ -271,10 +289,11 @@ struct VerdictTable {
         let row = VerdictJudge.row(of: scope)
         let connections = VerdictJudge.row(scope, at: Self.now)
         guard
-            let verdict = try? VerdictRequest.of(action, connections, row.level, row.title, row.via, duration).draft(at: Self.now, session: { "s1" })
+            let verdict = try? VerdictRequest.of(action, connections, row.level, row.title, row.via, duration).draft(
+                at: Self.now, session: { "s1" }, naming: { subject($0).pattern(pathOnly: false) })
         else { return false }
         let change = ranking.change(for: verdict, over: connections)
-        rules.append(change.add)
+        rules += [change.add, change.bare].compactMap { $0 }
         rules.removeAll { change.remove.contains($0.id) }
         if let subject = change.closes {
             for closed in TemporaryVerdictRanking.closed(rules, of: subject, comingInToo: true) {
@@ -302,12 +321,13 @@ struct VerdictTable {
 
     var report: String { "\(failed) failures in \(steps) steps:\n\(failures.joined(separator: "\n"))" }
 
-    init(withUntouchables: Bool = true) throws {
+    init(withUntouchables: Bool = true, isSeen: Bool = false) throws {
         store = makeStore(clock)
         verdicts = TemporaryVerdicts(store: store)
         history = ChangeHistory(repository: store.repository, clock: clock)
         verdicts.loginSessionID = { "s1" }
         verdicts.readSignature = { verdictSignatures[$0] }
+        if isSeen { store.repository.seenPrograms = verdictSignatures.reduce(into: [:]) { $0[$1.key] = .seen($1.key, as: $1.value) } }
         try store.repository.blockSite("tracked.other.net")
         let list = try store.addGroup(name: "Ads", isBlocklist: true)
         var entry = domainRule(.deny, "ads.other.net", id: "entry-1")
@@ -350,7 +370,7 @@ struct VerdictTable {
                 verdicts.apply(action: action, connections: connections, level: row.level, title: row.title, via: row.via, duration: duration)
             }
         case .page(let access):
-            let subject = AppSubject(path: verdictTool, signature: verdictSignatures[verdictTool])
+            let subject = store.repository.subject(of: verdictTool) { verdictSignatures[$0] }
             do {
                 try history.perform("choice") { try store.repository.setAccess(access, for: subject, pathOnly: false) }
                 return true

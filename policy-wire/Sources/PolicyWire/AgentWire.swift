@@ -186,6 +186,11 @@ public struct PeerCodePin: Sendable {
     /// `BlocklistEntriesRequest` -> `BlocklistEntriesPage`. The entries that `configuration(includeBlocklistRules: false)` leaves out, list by
     /// list and in pages, because a long list does not fit one reply. A read, like `configuration`.
     @objc optional func blocklistEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+
+    // Added 1 January 2027, optional for the same reason.
+
+    /// `SeenProgramsQuery` -> `SeenProgramsReply`. How the caller's programs were recognised when they connected, for naming them in a rule.
+    @objc optional func seenPrograms(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 /// How long the service remembers that its data is to go with it. 0 when it is not to.

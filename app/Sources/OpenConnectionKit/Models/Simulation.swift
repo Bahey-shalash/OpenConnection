@@ -29,7 +29,7 @@ import PolicyCore
     @ObservationIgnored private let answers = Kept<Bool, Answers>()
 
     /// The signature of a program, which rules made from a question name it by. Tests give their own.
-    @ObservationIgnored var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    @ObservationIgnored var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) }
     /// The programs tried that are Apple's own.
     @ObservationIgnored private var applePrograms: Set<String> = []
 
@@ -98,7 +98,8 @@ import PolicyCore
         failure = siteProblem ?? portProblem
         guard failure == nil, let remotePort = UInt16(port) else { return }
         let program = RuleDraft.programPath(processPath)
-        let subject = AppSubject(path: program, signature: program.isEmpty ? nil : readSignature(program))
+        let subject = AppSubject(path: program, signature: program.isEmpty ? nil : readSignature(program)).recognised(
+            as: store.repository.seenPrograms[program])
         if subject.isApple { applePrograms.insert(program) }
         var process = subject.process
         process.instanceID = "sim-instance-\(program)"

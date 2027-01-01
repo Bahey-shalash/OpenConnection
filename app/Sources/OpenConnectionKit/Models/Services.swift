@@ -515,12 +515,17 @@ public protocol TrafficSource: Sendable {
     func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
     /// What programs did for the first time. Sources without a history use the default, which refuses.
     func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
+    /// How the filter recognised the programs that connected. Sources without a filter use the default, which refuses.
+    func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply
 }
 extension TrafficSource {
     public func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        throw StoreError.invalid(tr("The service does not offer this."))
+    }
+    public func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {

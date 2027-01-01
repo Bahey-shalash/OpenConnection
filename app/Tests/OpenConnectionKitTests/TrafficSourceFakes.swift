@@ -106,6 +106,16 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             return ranks
         }
     }
+    /// What `seenPrograms` answers a caller that knows nothing, nil for a service from before that call.
+    var seen: SeenProgramsReply?
+    var seenQueries: [UUID?] = []
+    func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply {
+        try lock.withLock {
+            seenQueries.append(query.known)
+            guard let seen else { throw StoreError.invalid("no such call") }
+            return query.known == seen.revision ? SeenProgramsReply(revision: seen.revision, programs: nil) : seen
+        }
+    }
     func hide(flowIDs: [String]) async throws -> HideResult {
         lock.withLock {
             hidden += flowIDs

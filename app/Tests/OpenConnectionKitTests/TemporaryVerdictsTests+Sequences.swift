@@ -24,6 +24,12 @@ extension TemporaryVerdictsTests {
         expectPromisesKept(first, then: VerdictChoice.verdicts, VerdictTable())
     }
 
+    @Test("every pair of each kind keeps its promises for an app whose signature the filter has checked", arguments: VerdictChoice.kinds)
+    nonisolated func everyPairKeepsItsPromisesForASeenApp(_ first: VerdictChoice) {
+        expectPromisesKept(first, then: VerdictChoice.kinds, VerdictTable(isSeen: true))
+        expectPromisesKept(first, then: VerdictChoice.kinds, VerdictTable(narrow: true, isSeen: true))
+    }
+
     @Test("every pair of each kind keeps its promises beside a rule for one protocol", arguments: VerdictChoice.kinds)
     nonisolated func everyPairKeepsItsPromisesBesideARuleForOneProtocol(_ first: VerdictChoice) {
         expectPromisesKept(first, then: VerdictChoice.kinds, VerdictTable(narrow: true))
@@ -72,6 +78,13 @@ extension TemporaryVerdictsTests {
         #expect(world.failed == 0, "\(world.report)")
     }
 
+    @Test("verdicts and the Apps page keep their promises in the store for an app whose signature the filter has checked", arguments: VerdictChoice.pages)
+    func theAppsPageKeepsItsPromisesForASeenApp(_ first: VerdictChoice) throws {
+        let world = try VerdictWorld(isSeen: true)
+        world.explore([[first], VerdictChoice.kinds + VerdictChoice.pages])
+        #expect(world.failed == 0, "\(world.report)")
+    }
+
     @Test("each kind of verdict keeps its promises in the store, and after the Apps page blocked the app", arguments: VerdictChoice.kinds)
     func eachKindKeepsItsPromisesInTheStore(_ first: VerdictChoice) throws {
         let world = try VerdictWorld()
@@ -81,10 +94,12 @@ extension TemporaryVerdictsTests {
     }
 
     /// Takes minutes, so it is asked for: `OPENCONNECTION_EXHAUSTIVE=1`, after a change to how verdicts are ranked.
-    @Test("every triple keeps its promises in the store", .enabled(if: ProcessInfo.processInfo.environment["OPENCONNECTION_EXHAUSTIVE"] == "1"))
-    func everyTripleKeepsItsPromisesInTheStore() throws {
+    @Test(
+        "every triple keeps its promises in the store", .enabled(if: ProcessInfo.processInfo.environment["OPENCONNECTION_EXHAUSTIVE"] == "1"),
+        arguments: [false, true])
+    func everyTripleKeepsItsPromisesInTheStore(isSeen: Bool) throws {
         // Without the rules that nothing may change, which only make the engine slower.
-        let world = try VerdictWorld(withUntouchables: false)
+        let world = try VerdictWorld(withUntouchables: false, isSeen: isSeen)
         world.explore([VerdictChoice.all, VerdictChoice.all, VerdictChoice.all], once: true)
         #expect(world.failed == 0, "\(world.report)")
     }

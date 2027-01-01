@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import Testing
 
 @testable import OpenConnectionKit
@@ -15,27 +16,33 @@ extension TemporaryVerdictsTests {
     private static func signed(_ identifier: String) -> IdentityPattern {
         IdentityPattern(codeIdentifier: identifier, teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
     }
-    private func signedGraph() -> AppGraph {
+    /// - Parameter seen: whether the filter reported the signature of the app and its helper each time. nil: neither has connected yet.
+    private func signedGraph(seen: Bool? = nil, varies: Bool = false) -> AppGraph {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         graph.verdicts.readSignature = { Self.signatures[$0] }
+        if let seen {
+            for (path, signature) in Self.signatures {
+                graph.store.repository.seenPrograms[path] = .seen(path, as: seen ? signature : nil, varies: varies ? true : nil)
+            }
+        }
         return graph
     }
-    private func connection(_ graph: AppGraph, via: String? = nil) -> MonitorConnection {
+    private func connection(_ graph: AppGraph, via: String? = nil, from path: String = Self.program) -> MonitorConnection {
         MonitorConnection(
-            id: "c", processPath: Self.program, host: "mail.example.com", remoteAddress: "203.0.113.4", remotePort: 443, firstSeen: graph.store.now,
+            id: "c", processPath: path, host: "mail.example.com", remoteAddress: "203.0.113.4", remotePort: 443, firstSeen: graph.store.now,
             via: via)
     }
 
     /// What the engine answers for the app's connection when the filter says `identifier` of its signature, or nothing at all.
-    private func answer(_ graph: AppGraph, reported: Bool) throws -> Action {
+    private func answer(_ graph: AppGraph, reported: Bool, from program: String = Self.program) throws -> Action {
         func identity(_ path: String) -> ProcessIdentity {
-            let signature = reported ? Self.signatures[path] : nil
+            let signature = reported ? Self.signatures[path == program ? Self.program : path] : nil
             return ProcessIdentity(
                 path: path, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier, signatureTrusted: signature.map { _ in true })
         }
         var engine = try PolicyEngine(policy: graph.store.configuration.policy(forProfile: nil))
         var flow = Flow(
-            id: "f", process: identity(Self.program), userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.4",
+            id: "f", process: identity(program), userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.4",
             remotePort: 443, timestamp: graph.store.now)
         flow.verifiedHostnames = ["mail.example.com"]
         flow.helper = identity(Self.helper)
@@ -101,6 +108,22 @@ extension TemporaryVerdictsTests {
         #expect(graph.verdicts.block(of: Self.helper) == nil)
     }
 
+    // Asked for every row of the panel, again and again while a timer runs, and reading a signature takes the main thread.
+    @Test("asking whether an app is blocked for now reads no signature for rules that no click made")
+    func askingAboutABlockReadsNoSignature() throws {
+        let graph = signedGraph()
+        var rule = Rule(id: UUID().uuidString, action: .deny, priority: RulePriority.regular)
+        rule.process = Self.signed("com.example.signed")
+        _ = try graph.store.repository.add(rule, approved: true)
+        var reads = 0
+        graph.verdicts.readSignature = {
+            reads += 1
+            return Self.signatures[$0]
+        }
+        #expect(graph.verdicts.block(of: Self.program) == nil)
+        #expect(reads == 0)
+    }
+
     @Test("a verdict chosen again takes the place of the one before")
     func aSignedVerdictDoesNotPileUp() throws {
         let graph = signedGraph()
@@ -109,5 +132,157 @@ extension TemporaryVerdictsTests {
         #expect(graph.verdicts.apply(action: .allow, connections: [row], level: .process, title: "Signed", duration: .permanent))
         #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .process, title: "Signed", duration: .permanent))
         #expect(graph.store.rules.individual.count == 1)
+    }
+
+    @Test(
+        "an app that the filter recognised by its signature each time is named by that, and the block goes with it to another folder",
+        arguments: [VerdictDuration.fiveMinutes, .permanent])
+    func aRecognisedAppIsNamedByItsSignature(duration: VerdictDuration) throws {
+        let graph = signedGraph(seen: true)
+        let row = connection(graph, via: Self.helper)
+        #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .host, title: "mail.example.com", via: Self.helper, duration: duration))
+        let rule = try #require(graph.store.rules.individual.last)
+        #expect(rule.process == Self.signed("com.example.signed") && rule.helper == Self.signed("com.example.helper"))
+        #expect(try answer(graph, reported: true) == .deny)
+        #expect(try answer(graph, reported: true, from: "/Applications/Old/Signed.app/Contents/MacOS/Signed") == .deny)
+        graph.store.settings.alert.preferPathBasedRules = true
+        #expect(graph.store.repository.pattern(for: Self.program) == IdentityPattern(path: Self.program), "the setting wins")
+    }
+
+    @Test(
+        "where the filter reports the app with its signature and without, a block and an allow hold both ways",
+        arguments: [VerdictDuration.fiveMinutes, .permanent], [Action.allow, .deny])
+    func aVerdictHoldsBothWaysForAnAppThatVaries(duration: VerdictDuration, action: Action) throws {
+        let graph = signedGraph(seen: true, varies: true)
+        _ = try question(graph, action == .allow ? .deny : .allow)
+        #expect(graph.verdicts.apply(action: action, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: duration))
+        #expect(try answer(graph, reported: true) == action)
+        #expect(try answer(graph, reported: false) == action)
+    }
+
+    @Test("an app that got through only by its signature is not called allowed when the filter cannot check it")
+    func standingFollowsTheFilter() throws {
+        for seen in [true, false, nil] {
+            let graph = signedGraph(seen: seen)
+            _ = try question(graph, .allow)
+            var blocked = connection(graph)
+            blocked.lastSeen = graph.store.now.addingTimeInterval(1)
+            #expect(graph.verdicts.standing(of: blocked) == (seen == true ? .allowed(nil) : .blocked(listed: false)))
+        }
+    }
+
+    @Test(
+        "over a block of the highest rank by signature, a verdict with an end holds both ways, shows once and ends as one",
+        arguments: [true, false, nil])
+    func aTimedVerdictOverASignedBlockHoldsBothWays(seen: Bool?) throws {
+        let graph = signedGraph(seen: seen == nil ? nil : true, varies: seen == false)
+        let repository = graph.store.repository
+        var block = Rule(id: "page", action: .deny, priority: RulePriority.extraHigh)
+        block.process = Self.signed("com.example.signed")
+        try repository.add(block, approved: true)
+        let row = connection(graph)
+        for action in [Action.allow, .deny, .allow] {
+            #expect(graph.verdicts.apply(action: action, connections: [row], level: .process, title: "Signed", duration: .fiveMinutes))
+            #expect(try answer(graph, reported: true) == action)
+            if seen != true { #expect(try answer(graph, reported: false) == action) }
+            #expect(graph.verdicts.active.map(\.action) == [action])
+        }
+        graph.verdicts.cancel(try #require(graph.verdicts.active.first?.id))
+        #expect(repository.rules.map(\.id) == ["page"])
+    }
+
+    @Test("allowing a copy that only claims the signature leaves the real app's block alone", arguments: [true, false])
+    func aClaimedSignatureTakesNoBlockAway(selfMade: Bool) throws {
+        let graph = signedGraph(seen: true)
+        _ = try question(graph, .deny)
+        let copy = "/Users/someone/Downloads/Signed"
+        var claimed = Self.signatures[Self.program]
+        claimed?.adHoc = selfMade
+        graph.verdicts.readSignature = { _ in claimed }
+        if !selfMade { graph.store.repository.seenPrograms[copy] = .seen(copy, as: nil) }
+        let row = connection(graph, from: copy)
+        #expect(graph.verdicts.apply(action: .allow, connections: [row], level: .host, title: "mail.example.com", duration: .permanent))
+        #expect(try answer(graph, reported: true) == .deny)
+        #expect(try answer(graph, reported: false, from: copy) == .allow)
+    }
+
+    @Test("History names a recognised app by its signature, and its opposite takes that rule away again")
+    func historyNamesARecognisedAppByItsSignature() throws {
+        let graph = signedGraph(seen: true)
+        let repository = graph.store.repository
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: Self.program, destination: "mail.example.com"), processPath: Self.program, destination: "mail.example.com",
+            firstSeen: graph.store.now, lastSeen: graph.store.now)
+        let block = try repository.blockForProgram(record)
+        #expect(block.process == Self.signed("com.example.signed"))
+        #expect(try repository.blockForProgram(record).id == block.id)
+        #expect(repository.status(of: record).kind == .blocked)
+        #expect(repository.isOnly(block, about: record))
+        try repository.allow(record, inProfile: nil)
+        #expect(repository.status(of: record).kind == .allowed && repository.rules.count == 1)
+        repository.seenPrograms[Self.program]?.varies = true
+        #expect(repository.status(of: record).kind != .blocked)
+        try repository.blockForProgram(record)
+        #expect(try answer(graph, reported: true) == .deny)
+        #expect(try answer(graph, reported: false) == .deny)
+    }
+
+    @Test("what a row asks each time it is drawn reads no file for an app the filter has seen")
+    func drawingARowReadsNoFile() throws {
+        let graph = signedGraph(seen: true)
+        _ = try question(graph, .deny)
+        var reads = 0
+        graph.verdicts.readSignature = { _ in
+            reads += 1
+            return nil
+        }
+        _ = graph.verdicts.standing(of: connection(graph, via: Self.helper))
+        _ = graph.verdicts.block(of: Self.program)
+        #expect(reads == 0)
+    }
+
+    /// In a group of the person's own, where no verdict takes it away.
+    private func opposing(_ graph: AppGraph, _ action: Action, priority: Int) throws {
+        var rule = try question(graph, action)
+        rule.groupID = try graph.store.repository.addGroup(name: "Mine", isBlocklist: false).id
+        rule.priority = priority
+        try graph.store.repository.update(rule)
+    }
+
+    @Test("allowing twice what a rule by signature blocks leaves one rule", arguments: [RulePriority.regular, RulePriority.extraHigh])
+    func anAllowMadeTwiceIsOneRule(priority: Int) throws {
+        let graph = signedGraph()
+        try opposing(graph, .deny, priority: priority)
+        for _ in 0..<3 {
+            graph.verdicts.apply(action: .allow, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: .permanent)
+            #expect(graph.store.rules.individual.count == 2)
+        }
+    }
+
+    @Test("a block over an allow by signature of the highest rank holds both ways")
+    func aBlockOverASignedAllowHoldsBothWays() throws {
+        let graph = signedGraph()
+        try opposing(graph, .allow, priority: RulePriority.extraHigh)
+        for _ in 0..<2 {
+            #expect(graph.verdicts.apply(action: .deny, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: .permanent))
+            #expect(try answer(graph, reported: true) == .deny)
+            #expect(try answer(graph, reported: false) == .deny)
+            #expect(graph.store.rules.individual.count == 3)
+        }
+    }
+
+    @Test("a block that cannot win everywhere says so, and the one by path that held is kept")
+    func aBlockThatCannotWinGivesNothingUp() throws {
+        let graph = signedGraph()
+        func block() -> Bool {
+            graph.verdicts.apply(action: .deny, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: .permanent)
+        }
+        #expect(block())
+        try opposing(graph, .allow, priority: RulePriority.extraHigh)
+        var narrow = try #require(graph.store.rules.individual.last)
+        (narrow.id, narrow.ports, narrow.transport) = ("narrow", [PortRange(8443)], .tcp)
+        _ = try graph.store.repository.add(narrow, approved: true)
+        #expect(!block())
+        #expect(try answer(graph, reported: false) == .deny)
     }
 }

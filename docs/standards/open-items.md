@@ -5,8 +5,8 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 100 items in four groups: 24 need an owner decision, 31 are real defects or gaps, 15 are left from the UI rebuild and
-30 are remaining refactors (updated 31 December 2026: an uninstall can take all data along, demonstration content and developer switches are out of distribution builds, and the
+The list has 101 items in four groups: 24 need an owner decision, 32 are real defects or gaps, 15 are left from the UI rebuild and
+30 are remaining refactors (updated 1 January 2027: an uninstall can take all data along, demonstration content and developer switches are out of distribution builds, and the
 question about a new network and what it is answered with work). Each item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
@@ -117,6 +117,9 @@ in rule-status.md.
   program stopped after 6 s). The question stays until its limit of 29 s, and the answer counts from the next try on.
 - An answer to a question that came too late is a plain rule. For a program that is signed without a developer certificate it holds the path and the
   identifier only, like a rule made by hand, so another program put in its place matches it without a warning.
+- A rule by signature holds a program only while the filter can check it against the running program. When that fails later, for example for an app
+  that runs on while its file is replaced, a block by signature does not match until the app starts again, and the mode decides. This is so for
+  answers to questions as for Allow and Block. From then on the app names such a program by path in new rules (F42), but it does not change old ones.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.

@@ -12,12 +12,13 @@ struct TemporaryVerdictRanking {
     var now: Date
     /// The paths of the programs and helpers that were clicked, by which a rule that names one by its signature is known as theirs.
     var programs: [String] = []
-    /// Reads a program's signature, by which some rules name it.
-    var readSignature: (String) -> CodeSignatureInfo?
+    /// How the filter recognises a program, by which some rules name it.
+    var readSubject: (String) -> AppSubject
     var work = Work()
     /// What one verdict needed: the programs it read, and for the test that keeps a click short, what it asked of the engine.
     final class Work {
         var identities: [String: ProcessIdentity] = [:]
+        var subjects: [String: AppSubject] = [:]
         var engines = 0
         var questions = 0
     }
@@ -25,6 +26,8 @@ struct TemporaryVerdictRanking {
     /// What a verdict changes: the rule it adds, the ones that rule takes the place of, and the program whose places are closed after it.
     struct Change {
         var add: Rule
+        /// The same for the connections at which the filter does not pass the signature on, where `add` needs it to win over another rule.
+        var bare: Rule?
         var remove: [String] = []
         var closes: AppSubject?
         /// Ranking it showed already that it holds at everything it claims, so it need not be asked again.
@@ -33,23 +36,26 @@ struct TemporaryVerdictRanking {
 
     /// `removing` are rules that go with it, on top of those it takes the place of; `keeping` one that it is saved as.
     func change(for verdict: Rule, over connections: [MonitorConnection], removing: [String] = [], keeping: String? = nil) -> Change {
-        let remove = removing + replaced(by: verdict).map(\.id).filter { !removing.contains($0) && $0 != keeping }
-        let (add, isProven) = rank(verdict, over: connections, without: Set(remove))
+        let old = replaced(by: verdict).filter { !removing.contains($0.id) && $0.id != keeping }
+        let (add, bare, isProven) = rank(verdict, over: connections, without: Set(removing + old.map(\.id)))
+        let remove = removing + old.filter { bare != nil || !holdsMore($0, than: add) }.map(\.id)
         var closes: AppSubject?
         // "Blocked" has to mean blocked: the places of a program that is blocked for good do not stay open.
         if add.lifetime == nil, add.action == .deny, add.destination == nil, add.helper == nil, let process = add.process {
             closes = subject(path(of: process))
         }
-        return Change(add: add, remove: remove, closes: closes, isProven: isProven)
+        return Change(add: add, bare: bare, remove: remove, closes: closes, isProven: isProven)
     }
 
     /// The new rule has to win at what it is about, decided from the rules in force: the one a connection remembers may be gone or not be the one
     /// that decides now. It is made only as strong as the engine needs for that. A rule above the regular priority also passes every blocklist and
     /// the person's own blocked sites, so one for good about a whole program never goes there to allow. One about a single place may: it passes
     /// them for that place only.
-    private func rank(_ verdict: Rule, over connections: [MonitorConnection], without replaced: Set<String>) -> (rule: Rule, isProven: Bool) {
+    private func rank(_ verdict: Rule, over connections: [MonitorConnection], without replaced: Set<String>)
+        -> (rule: Rule, bare: Rule?, isProven: Bool)
+    {
         // A block for good of a whole program has the rank of the Apps page, and the places are closed after it (`closed`).
-        if verdict.lifetime == nil, verdict.destination == nil, verdict.helper == nil, verdict.action == .deny { return (verdict, false) }
+        if verdict.lifetime == nil, verdict.destination == nil, verdict.helper == nil, verdict.action == .deny { return (verdict, nil, false) }
         let asked = question(about: verdict, connections, aiming: true, lists: asksLists(verdict), without: replaced)
         let own = verdict.priority ?? RulePriority.regular
         let top = verdict.lifetime == nil && verdict.destination == nil && verdict.action != .deny ? own : RulePriority.extraHigh
@@ -64,15 +70,23 @@ struct TemporaryVerdictRanking {
         func weakest(winning probes: [Probe]) -> Rule? {
             ladder.first { every(probes, under: asked.rules + [endless($0)], answers: { $0 == verdict.action }) }
         }
-        if let found = weakest(winning: asked.probes) { return (found, asked.isWhole && verdict.destination != nil) }
+        let isProven = asked.isWhole && verdict.destination != nil
+        if let found = weakest(winning: asked.probes) { return (found, nil, isProven) }
+        // Above a rule by signature only another one gets, and that holds nothing where the filter does not pass the signature on.
+        let bare = asked.probes.filter(\.isBare)
+        if !bare.isEmpty, let first = weakest(winning: asked.probes.filter { !$0.isBare }), var second = weakest(winning: bare) {
+            second.id = first.id + TemporaryVerdicts.bareSuffix
+            let both = asked.rules + [endless(first), endless(second)]
+            if every(asked.probes, under: both, answers: { $0 == verdict.action }) { return (first, second, isProven) }
+        }
         // A part cannot be won. The rest still is: the choice aims at the most that one of the strongest shapes gets.
         let most = ladder.suffix(shapes.count).map { answered(asked.probes, under: asked.rules + [endless($0)], with: verdict.action) }
             .max { $0.count < $1.count }
-        if let most, !most.isEmpty, let found = weakest(winning: most) { return (found, false) }
+        if let most, !most.isEmpty, let found = weakest(winning: most) { return (found, nil, false) }
         // Nothing wins: a block is then as strong as it can be, and an allow stays as it was asked for.
         var rule = verdict
         if rule.action == .deny { rule.priority = top }
-        return (rule, false)
+        return (rule, nil, false)
     }
     private func endless(_ rule: Rule) -> Rule {
         var rule = rule
@@ -141,7 +155,7 @@ struct TemporaryVerdictRanking {
         return flow
     }
 
-    private func seen(_ path: String, bare: Bool) -> ProcessIdentity { bare ? ProcessIdentity(path: path) : identity(path) }
+    private func seen(_ path: String, bare: Bool) -> ProcessIdentity { bare && !subject(path).isSettled ? ProcessIdentity(path: path) : identity(path) }
 
     /// The rule as asked for, then made to name the program as closely as a rule that says otherwise does, and narrower in whose connections and
     /// which direction it covers. All else being equal a block wins, so an allow has to be narrower and a block only as narrow.
@@ -183,7 +197,9 @@ struct TemporaryVerdictRanking {
         let via = rule.helper.map { path(of: $0) }
         for other in others where other.action != rule.action && other.presentation == nil {
             var shaped = rule
-            if var process = other.process, let clicked {
+            // One that holds the program to its signature would hold less of it, or more, under a rule by path alone.
+            let isByPathAlone = rule.process?.codeIdentifier != nil && other.process?.codeIdentifier == nil
+            if var process = other.process, let clicked, !isByPathAlone {
                 process.path = clicked
                 shaped.process = process
             }
@@ -192,7 +208,7 @@ struct TemporaryVerdictRanking {
                 shaped.helper = helper
             }
             if !named.contains(shaped) { named.append(shaped) }
-            if rule.process != nil, let process = other.process {
+            if rule.process != nil, let process = other.process, !isByPathAlone {
                 shaped.process = process
                 if !named.contains(shaped), !copied.contains(shaped) { copied.append(shaped) }
             }
@@ -206,6 +222,7 @@ extension RuleRepository {
     func ranking(inProfile profile: String?, readSignature: @escaping (String) -> CodeSignatureInfo?) -> TemporaryVerdictRanking? {
         guard let policy = try? configuration.policy(forProfile: profile) else { return nil }
         return TemporaryVerdictRanking(
-            rules: rules, policy: policy, lists: Set(blocklists.map(\.id)), profileID: profile, now: now, readSignature: readSignature)
+            rules: rules, policy: policy, lists: Set(blocklists.map(\.id)), profileID: profile, now: now,
+            readSubject: { [seenPrograms] in AppSubject.of($0, seen: seenPrograms[$0], signature: readSignature) })
     }
 }
