@@ -343,6 +343,11 @@ extension DNSLogOutcome {
         let held = (heldTop ?? []).compactMap { name in top.first { $0.name == name } }
         return held.isEmpty ? Array(top.prefix(10)) : held
     }
+    /// What Command-C puts on the clipboard. Nothing while a filter hides what was picked, so that the clipboard stays as it is.
+    public var copied: String? {
+        let lines = selection.isEmpty ? "" : copyLines(selection)
+        return lines.isEmpty ? nil : lines
+    }
     /// The picked rows as lines of text, for Copy.
     public func copyLines(_ ids: Set<UInt64>) -> String {
         logRows.filter { ids.contains($0.id) }.map(\.entry).map {

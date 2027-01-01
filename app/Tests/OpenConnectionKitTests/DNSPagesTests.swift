@@ -136,6 +136,17 @@ struct DNSPagesTests {
         #expect(dns.shownTopBlocked.count == dns.topBlocked.count)
     }
 
+    @Test("Command-C leaves the clipboard alone while a filter hides what was picked")
+    func copyingHiddenPicksCopiesNothing() throws {
+        let dns = DNSDashboardModel(clock: ManualClock())
+        dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1), try FakeDNS.entry(2)], previous: 0))
+        #expect(dns.copied == nil)
+        dns.selection = [1]
+        #expect(dns.copied?.contains("host1.example.com A") == true)
+        dns.filterText = "host2"
+        #expect(dns.copied == nil)
+    }
+
     @Test("a backup server comes back as typed after its tick was taken away")
     func backupServerComesBackAsTyped() {
         let settings = SettingsStore(AppSettings())

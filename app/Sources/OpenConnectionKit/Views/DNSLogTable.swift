@@ -16,7 +16,7 @@ struct DNSLogTable: View {
     var body: some View {
         list.accessibilityLabel("Lookups")
             .contextMenu(forSelectionType: UInt64.self) { menu($0) }
-            .onCopyCommand { dns.selection.isEmpty ? [] : [NSItemProvider(object: dns.copyLines(dns.selection) as NSString)] }
+            .onCopyCommand { dns.copied.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
             .onHover { pointerOnList = $0 }
             .replaced(when: rows.isEmpty) { nothingToShow }
             .overlay(alignment: .top) { newEntries }
