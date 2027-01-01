@@ -122,7 +122,7 @@ extension LogCommandsTests {
         let entries = try WireCoding.decoder.decode([LogCommands.LogEntry].self, from: Data(all.out.utf8))
         #expect(entries.count == 12_345)
         #expect(entries.first?.flowID == "f0" && entries.last?.flowID == "f12344")
-        #expect(s.queries.allSatisfy { $0.limit <= 500 })
+        #expect(s.queries.allSatisfy { $0.limit <= 1_000 }, "more than the service answers")
         let denied = await invoke(["log", "-l", "1d", "--outcome", "denied", "--host", "h0."], service: s, now: now)
         #expect(denied.out.split(separator: "\n").count == (0..<12_345).filter { $0 % 35 == 0 }.count)
         let stream = await invoke(["log", "-s", "--count", "2", "-l", "1d"], service: s, now: now)
@@ -141,5 +141,22 @@ extension LogCommandsTests {
         #expect(both.dropFirst().first?.contains("allowing-rule") == true && both.last?.contains("blocking-rule") == true, "\(both)")
         let one = await invoke(["log-traffic", "--top", "rule", "--limit", "1"], service: s).out
         #expect(one.contains("allowing-rule") && !one.contains("blocking-rule"), "\(one)")
+    }
+
+    /// A full store drops thousands of its oldest connections at once, which moves all the others towards the front of the list.
+    @Test("a list read in pages skips nothing when the oldest connections are dropped meanwhile")
+    func nothingIsSkippedWhenTheOldestAreDropped() async {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        for command in [["log", "-l", "1d"], ["log-traffic", "-b", "2027-01-01 00:00:00", "--limit", "100000"]] {
+            let s = service()
+            s.rows = (0..<3_000).map { (i: Int) -> TrafficConnectionRow in
+                let time = 1_799_990_000 + Int64(i / 3)
+                return Wire.row("f\(10_000 + i)", host: "h\(i).example", first: time, last: time)
+            }
+            s.afterQuery = { n in if n == 2 { s.rows.removeFirst(700) } }
+            let out = await invoke(command, service: s, now: now)
+            let lines = out.out.split(separator: "\n")
+            #expect(lines.count == 3_000 && Set(lines).count == 3_000, "\(command): \(lines.count) \(out.err)")
+        }
     }
 }

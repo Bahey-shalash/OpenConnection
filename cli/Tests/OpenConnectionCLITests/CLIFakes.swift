@@ -92,6 +92,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var activeProfileID: String?
     var records: [ConnectionRecord] = []
     var rows: [TrafficConnectionRow] = []
+    /// Runs after each connection query with their number so far, as a store changes between two pages.
+    var afterQuery: ((Int) -> Void)?
     var ranks: [TrafficRank] = []
     var subs: [SubscriptionInfo] = []
     var updateOutcomes: [String: SubscriptionUpdateOutcome] = [:]
@@ -195,10 +197,12 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         }
     }
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
-        lock.withLock {
+        let (page, number) = lock.withLock {
             queries.append(query)
-            return answer(rows + records.map(Wire.row(of:)), to: query)
+            return (answer(rows + records.map(Wire.row(of:)), to: query), queries.count)
         }
+        afterQuery?(number)
+        return page
     }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
         try lock.withLock {

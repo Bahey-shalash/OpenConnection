@@ -52,17 +52,43 @@ enum LogCommands {
     /// The connections seen since `since`, asked for in pages: the whole history of a busy Mac is more than one reply can hold.
     static func entries(since: Date, _ filters: Filters, _ service: any ServiceAPI) async throws -> [LogEntry] {
         var entries: [LogEntry] = []
-        var offset = 0
+        var pages = Pages()
         while true {
-            // Oldest first: what starts while the pages are read comes after them and shifts none.
-            var query = TrafficConnectionsQuery(sort: .firstSeenAscending, limit: 500, offset: offset)
+            // Oldest first: what starts while the pages are read comes after them.
+            var query = TrafficConnectionsQuery(sort: .firstSeenAscending, limit: 500)
             query.seenSince = Int64(since.timeIntervalSince1970)
             query.ruleID = filters.rule
             query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
-            let page = try await service.trafficConnections(query)
-            entries += page.map(entry).filter { matches($0, filters) }
-            offset += page.count
-            if page.count < query.limit { return entries }
+            let page = try await pages.next(query, service)
+            entries += page.rows.map(entry).filter { matches($0, filters) }
+            if page.isLast { return entries }
+        }
+    }
+    /// A connection query read page by page. The store drops its oldest rows while one reads, which moves the others towards the front:
+    /// an oldest-first list therefore goes on from the last row it has read, and asks further back when the offset has passed it.
+    struct Pages {
+        private var offset = 0
+        private var last: (firstSeen: Int64, id: String)?
+        mutating func next(
+            _ query: TrafficConnectionsQuery, _ service: any ServiceAPI
+        ) async throws -> (rows: [TrafficConnectionRow], isLast: Bool) {
+            var query = query
+            query.offset = offset
+            if last != nil {
+                // One row more, the last one read, shows that nothing lies between the two pages.
+                query.offset = max(0, offset - 1)
+                query.limit += 1
+            }
+            func isAfter(_ row: TrafficConnectionRow) -> Bool { last.map { (row.firstSeen, row.connectionID) > ($0.firstSeen, $0.id) } ?? true }
+            var page = try await service.trafficConnections(query)
+            while last != nil, query.offset > 0, page.first.map(isAfter) ?? true {
+                query.offset = max(0, query.offset - query.limit + 1)
+                page = try await service.trafficConnections(query)
+            }
+            offset = query.offset + page.count
+            let rows = page.filter(isAfter)
+            if query.sort == .firstSeenAscending, let row = rows.last { last = (row.firstSeen, row.connectionID) }
+            return (rows, page.count < query.limit)
         }
     }
     /// Whether the program's path holds the `--process` text and the host name or the address holds the `--host` text.
@@ -173,14 +199,13 @@ enum LogCommands {
     ) async throws -> [TrafficConnectionRow] {
         let last = end.map { Int64($0.timeIntervalSince1970) } ?? Int64.max
         var rows: [TrafficConnectionRow] = []
-        var offset = 0
+        var pages = Pages()
         let sifting = filters.process != nil || filters.host != nil
         while rows.count < limit {
             let wanted = sifting ? 500 : min(500, limit - rows.count)
-            let page = try await service.trafficConnections(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: offset))
-            offset += page.count
-            rows += page.filter { $0.lastSeen <= last && matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
-            if page.count < wanted { break }
+            let page = try await pages.next(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: 0), service)
+            rows += page.rows.filter { $0.lastSeen <= last && matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
+            if page.isLast { break }
         }
         return Array(rows.prefix(limit))
     }
