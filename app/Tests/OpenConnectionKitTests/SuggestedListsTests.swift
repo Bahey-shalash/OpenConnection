@@ -92,17 +92,34 @@ import Testing
         choice.begin(in: store.repository)
         choice.blocksAds = true
         choice.make(in: store.repository, history: AppGraph.testing().history)
-        await choice.settleAdList(in: store.mirror)
+        _ = await choice.settleAdList(in: store.mirror)
         #expect(store.repository.has(list))
         choice.blocksAds = false
         choice.make(in: store.repository, history: AppGraph.testing().history)
-        await choice.settleAdList(in: store.mirror)
+        _ = await choice.settleAdList(in: store.mirror)
         #expect(store.mirror.status.subscriptions.isEmpty)
         #expect(!store.repository.has(list))
         choice.blocksAds = true
         choice.make(in: store.repository, history: AppGraph.testing().history)
-        await choice.settleAdList(in: store.mirror)
+        _ = await choice.settleAdList(in: store.mirror)
         #expect(store.repository.has(list), "ticked again, it comes back")
+    }
+
+    @Test("an ad list that could not be taken away is said to be still there")
+    func aFailedRemovalIsSaid() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        var choice = TourPresetChoice()
+        store.settings.general.welcomeShown = true
+        choice.begin(in: store.repository)
+        choice.blocksAds = true
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        #expect(await choice.settleAdList(in: store.mirror) == nil)
+        choice.blocksAds = false
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        store.editingLocked = true
+        #expect(await choice.settleAdList(in: store.mirror) != nil)
+        #expect(store.repository.has(list))
     }
 
     @Test("a list the person added by themselves stays when the welcome's box is off")
@@ -115,7 +132,7 @@ import Testing
         choice.blocksAds = false
         try await store.mirror.add(list)
         choice.make(in: store.repository, history: AppGraph.testing().history)
-        await choice.settleAdList(in: store.mirror)
+        _ = await choice.settleAdList(in: store.mirror)
         #expect(store.repository.has(list))
     }
 

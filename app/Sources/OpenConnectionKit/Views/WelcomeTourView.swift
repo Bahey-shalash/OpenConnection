@@ -50,9 +50,15 @@ struct TourPresetChoice: Equatable {
         isMade = true
         history.use(picked, in: repository)
     }
-    /// Brings the lists in line with the box. A failure keeps the wish for the next time the service connects.
-    @MainActor func settleAdList(in mirror: ConfigurationMirror) async {
-        if askedForAds, blocksAds == false { try? await mirror.removeAdList() } else { try? await mirror.addWantedAdList() }
+    /// Brings the lists in line with the box. A list that could not be added is still wished for, and comes the next time the service connects.
+    /// Says why one that was to go is still there.
+    @MainActor func settleAdList(in mirror: ConfigurationMirror) async -> String? {
+        guard askedForAds, blocksAds == false else {
+            try? await mirror.addWantedAdList()
+            return nil
+        }
+        do { try await mirror.removeAdList() } catch { return tr("The list that blocks ads could not be removed: %@", errorText(error)) }
+        return nil
     }
 }
 
@@ -79,6 +85,8 @@ struct WelcomeTourView: View {
     @State private var reviewingApps = false
     /// The ad list being added or removed. The next change waits for it, so that a quick Back and Continue ends as the box says.
     @State private var adList: Task<Void, Never>?
+    /// Why the ad list is still there although its box was unticked.
+    @State private var adListProblem: String?
     /// Which way the steps move: forward from the right, back from the left.
     @State private var forward = true
     /// `page` is the step to begin with.
@@ -165,7 +173,9 @@ struct WelcomeTourView: View {
             // With the service here already. Otherwise, and after a failure, it is added when the service comes.
             adList = Task { [choice, adList] in
                 await adList?.value
-                await choice.settleAdList(in: mirror)
+                adListProblem = await choice.settleAdList(in: mirror)
+                // The box says what is so, and unticking it again tries again.
+                if adListProblem != nil { self.choice.blocksAds = true }
             }
         }
         Motion.run(.standard) { page = next }
@@ -233,8 +243,9 @@ struct WelcomeTourView: View {
             } else {
                 turnOnButton.transition(.card)
             }
+            if let adListProblem { ProblemText(adListProblem).transition(.card) }
         }
-        .motion(.standard, value: activation.states)
+        .motion(.standard, value: activation.states).motion(.standard, value: adListProblem)
         .task { await activation.refreshFromSystem() }
         .task { await activation.noticeApproval() }
         // The permission is given in System Settings, so look again when the person comes back.

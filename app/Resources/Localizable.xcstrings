@@ -28549,6 +28549,17 @@
         }
       }
     },
+    "The list that blocks ads could not be removed: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste gegen Werbung konnte nicht entfernt werden: %@"
+          }
+        }
+      }
+    },
     "Block ads too": {
       "extractionState": "manual",
       "localizations": {
