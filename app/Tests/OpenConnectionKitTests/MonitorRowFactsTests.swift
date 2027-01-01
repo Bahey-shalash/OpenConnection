@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 import PolicyWire
 import Testing
@@ -45,6 +46,18 @@ import Testing
     @Test("only the first connections are listed and the rest point at the log")
     func onlyTheFirstConnectionsAreListedAndTheRestPointAtTheLog() {
         #expect(MonitorRowFacts(row: row(), records: (0..<60).map { c("\($0)") }).shown.count == 50)
+    }
+
+    @Test("a connection of today is listed with its time, and an older one with its day too")
+    func anOlderConnectionNamesItsDay() {
+        let now = Date()
+        func line(daysAgo: Int) -> String {
+            var connection = c("1")
+            connection.lastSeen = Calendar.current.date(byAdding: .day, value: -daysAgo, to: now)!
+            return MonitorRowFacts.detailLine(connection)
+        }
+        #expect(line(daysAgo: 0).hasSuffix(" · " + now.formatted(date: .omitted, time: .shortened)))
+        #expect(Set((0...2).map(line(daysAgo:))).count == 3, "the same time on three days")
     }
 
     @Test("places are busiest first, then by name")

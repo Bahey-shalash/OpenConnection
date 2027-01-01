@@ -94,10 +94,12 @@ public struct MonitorRowFacts {
     }
 
     public var shown: ArraySlice<MonitorConnection> { records.prefix(Self.shownConnections) }
-    /// The second line of a connection in the Connection Details: protocol, direction, outcome and the time ("TCP · outgoing · allowed · 14:02").
+    /// The second line of a connection in the Connection Details: protocol, direction, outcome and the time ("TCP · outgoing · allowed · 14:02"),
+    /// with the day when that is not today.
     public static func detailLine(_ c: MonitorConnection) -> String {
         let facts = [c.transport?.uppercased(), c.direction.map { tr($0.rawValue) }, tr(c.outcome.rawValue)].compactMap { $0 }.joined(separator: " · ")
-        return facts + " · " + c.lastSeen.formatted(date: .omitted, time: .shortened)
+        let isOfToday = Calendar.current.isDateInToday(c.lastSeen)
+        return facts + " · " + c.lastSeen.formatted(date: isOfToday ? .omitted : .abbreviated, time: .shortened)
     }
     /// The addresses, cut off with "…" when there are many.
     public var addressText: String {
