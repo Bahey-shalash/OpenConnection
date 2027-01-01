@@ -7,7 +7,8 @@ enum ExplainCommand {
     static let spec = CommandSpec(
         "explain", summary: "Tell why a connection to a server is allowed, blocked or asked about.",
         options: [
-            OptionSpec("a", "app", value: "path", help: "The program that connects: an app or an executable. Without it no rule about a program counts."),
+            OptionSpec("a", "app", value: "path", help: "The program that connects: an app or an executable. Without it no rule about a program counts. The answer is for the program "
+                    + "started on its own, not inside another app such as a terminal."),
             OptionSpec("i", "address", value: "IP address", help: "The address the name has. Without it rules about addresses are left out."),
             OptionSpec("p", "port", value: "port", help: "The port (default 443)."), OptionSpec("u", "udp", help: "UDP instead of TCP."),
             OptionSpec("j", "json", help: "Print the answer as JSON.")
@@ -92,6 +93,7 @@ enum ExplainCommand {
             ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name)\(end)\(limit) (ID \(item.exception.id)).")
         }
         if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
+        if let note = request.process.flatMap({ RuleCommand.insideAnotherApp($0.path) }) { ctx.out(note) }
         if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
     }
 

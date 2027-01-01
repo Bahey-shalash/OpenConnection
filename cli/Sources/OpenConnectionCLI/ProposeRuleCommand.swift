@@ -7,7 +7,8 @@ enum ProposeRuleCommand {
     static let spec = CommandSpec(
         "propose-rule", summary: "Suggest a rule. It does nothing until you allow it in the app.",
         options: [
-            OptionSpec("a", "app", value: "path", help: "The program the rule is about: an app or an executable. Without it, every program of yours."),
+            OptionSpec("a", "app", value: "path", help: "The program the rule is about: an app or an executable. Without it, every program of yours. A tool started inside an app counts "
+                    + "as that app, and the rule does not apply to it there."),
             OptionSpec("s", "subdomains", help: "Include the names below the host name."),
             OptionSpec("p", "port", value: "port", help: "Only this port."), OptionSpec("t", "tcp", help: "Only TCP."),
             OptionSpec("u", "udp", help: "Only UDP."), OptionSpec("j", "json", help: "Print the answer as JSON.")
@@ -47,5 +48,6 @@ enum ProposeRuleCommand {
         if args.flag("json") { return ctx.raw(try Format.json(result)) }
         let program = proposal.process.map { " for \($0.path)" } ?? ""
         ctx.out("Suggested: \(action.rawValue) \(target)\(program) (rule \(result.ruleID)). It does nothing until you allow it in the app.")
+        if let note = proposal.process.flatMap({ RuleCommand.insideAnotherApp($0.path) }) { ctx.out(note) }
     }
 }

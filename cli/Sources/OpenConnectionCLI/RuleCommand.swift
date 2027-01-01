@@ -7,7 +7,10 @@ enum RuleCommand {
     static let spec = CommandSpec(
         "rule", summary: "List, add, remove, enable or disable rules.",
         options: [
-            OptionSpec("a", "app", value: "path", help: "With add: the program the rule is about, an app or an executable."),
+            OptionSpec(
+                "a", "app", value: "path",
+                help: "With add: the program the rule is about, an app or an executable. A tool started inside an app, such as in a terminal, counts "
+                    + "as that app, and the rule does not apply to it there."),
             OptionSpec("s", "subdomains", help: "With add: include the names below the host name."),
             OptionSpec("p", "port", value: "port", help: "With add: only this port."), OptionSpec("t", "tcp", help: "With add: only TCP."),
             OptionSpec("u", "udp", help: "With add: only UDP."),
@@ -122,6 +125,14 @@ enum RuleCommand {
         let revision = try await service.revisions().revision
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(rule)]))
         ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
+        if let note = rule.process?.path.flatMap(insideAnotherApp) { ctx.out(note) }
+    }
+    /// A rule with a program and no helper does not match the program inside another app, which is whom the filter then sees. Said for what is
+    /// not an app itself.
+    static func insideAnotherApp(_ path: String) -> String? {
+        guard !path.contains(".app/Contents/MacOS/") else { return nil }
+        let name = (path as NSString).lastPathComponent
+        return "Started inside an app, such as in a terminal, \(name) counts as that app, and a rule about \(name) alone does not apply to it there."
     }
     /// nil for 'any', which needs a program: without one it would decide about everything this Mac does.
     private static func destination(_ text: String, _ args: ParsedArguments) throws -> Destination? {
