@@ -140,7 +140,8 @@ import PolicyCore
                         && !flow.process.isScriptingTool
                     if isLetThrough { decision.action = .allow }
                     let decider = decision.ruleID.flatMap { engine.explain(ruleID: $0) }
-                    let words = decider.map { ConnectionReason.sentences(decision.action, by: $0, names: names) } ?? []
+                    var words = decider.map { ConnectionReason.sentences(decision.action, by: $0, names: names) } ?? []
+                    if flow.verifiedHostnames?.isEmpty == false, let note = decision.ruleID.flatMap(store.mirror.unheardName) { words.append(note) }
                     return Entry(flow: flow, decision: decision, allowedAsApple: isLetThrough, decidedBy: words)
                 })
         } catch { return Answers(problem: errorText(error)) }

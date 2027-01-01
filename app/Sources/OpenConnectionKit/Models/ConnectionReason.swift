@@ -23,7 +23,7 @@ public struct ConnectionReason: Equatable, Sendable {
     public let decidedBy: Decider?
     /// "Blocked by the list “Ads”."
     public let title: String
-    public let details: [String]
+    public var details: [String]
 
     init(_ reply: ExplainReply, names: Names) {
         let source: ExplainedRule?
@@ -137,6 +137,23 @@ extension ConfigurationMirror {
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
             transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
             process: program.process, isAppleProgram: program.isApple, helper: helper?.process, isAppleHelper: helper?.isApple)
-        return ConnectionReason(try await backend.explain(request), names: ConnectionReason.Names(repository))
+        let reply = try await backend.explain(request)
+        var reason = ConnectionReason(reply, names: ConnectionReason.Names(repository))
+        if request.host != nil, reply.lookup?.blockedBy == nil, let note = reply.connection.rule.flatMap({ unheardName($0.ruleID) }) {
+            reason.details.append(note)
+        }
+        return reason
+    }
+    /// What to add where a rule allows a site by name while nothing sees which names are looked up.
+    func unheardName(_ ruleID: String) -> String? {
+        guard status.filterVerification?.dnsProxyConnected == false, repository.rules.rule(ruleID)?.allowsByName == true else { return nil }
+        return tr("The DNS proxy is not connected, so this rule does not apply to real connections now.")
+    }
+}
+
+extension Rule {
+    /// A site allowed by its name is only recognised from the lookup the DNS proxy saw: a program's own word for the name allows nothing.
+    var allowsByName: Bool {
+        action == .allow && enabled != false && presentation == nil && (destination?.kind == .host || destination?.kind == .domain)
     }
 }

@@ -56,12 +56,7 @@ import PolicyCore
         guard let beforeLoss, now != .off, now != .notSetUp, now != .protected else { return now }
         return beforeLoss
     }
-    /// A site allowed by its name is only recognised from the lookup the DNS proxy saw: a program's own word for the name allows nothing.
-    private var allowsByName: Bool {
-        store.repository.rules.individual.contains {
-            $0.action == .allow && $0.enabled != false && $0.presentation == nil && ($0.destination?.kind == .host || $0.destination?.kind == .domain)
-        }
-    }
+    private var allowsByName: Bool { store.repository.rules.individual.contains(where: \.allowsByName) }
     /// The service went away a moment ago and is expected back at once.
     var isReturning: Bool { beforeLoss != nil }
     /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left, or whatever

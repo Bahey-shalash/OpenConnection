@@ -21,3 +21,17 @@ import Testing
         #expect(graph.controls.protection == .namesUnchecked)
     }
 }
+
+/// Try Your Rules must not promise what the DNS proxy's absence takes away.
+@MainActor struct TriedAllowedByNameTests {
+    @Test("trying a site allowed by name says that the rule does not apply without the DNS proxy", arguments: [false, true])
+    func tried(connected: Bool) async throws {
+        let backend = FakeBackend()
+        await backend.setVerification(
+            FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: connected))
+        let graph = AppGraph.testing(clock: ManualClock())
+        await graph.store.attach(backend)
+        try graph.store.repository.add(Rule(id: "allow", action: .allow, destination: Destination(.host, "example.com")))
+        #expect((graph.store.mirror.unheardName("allow") != nil) == !connected)
+    }
+}

@@ -1985,6 +1985,17 @@
         }
       }
     },
+    "The DNS proxy is not connected, so this rule does not apply to real connections now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy ist nicht verbunden, daher gilt diese Regel derzeit nicht für echte Verbindungen."
+          }
+        }
+      }
+    },
     "The DNS proxy is not running. What you set here is kept until it runs.": {
       "extractionState": "manual",
       "localizations": {
