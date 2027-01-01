@@ -306,11 +306,13 @@ extension RuleRepository {
         onReplaced()
     }
     /// The online lists the service fetches, by group, with their addresses. The command line adds lists without a note of the app's.
+    /// Until the service has said which they are, the app's own notes tell, and one of them may be of a list that is gone.
     var onlineLists: [String: String] {
         guard isRemote else { return [:] }
-        var lists = groupMetadata.compactMapValues(\.subscriptionURL)
-        for info in (link as? ConfigurationMirror)?.status.subscriptions ?? [] { lists[info.descriptor.groupID] = info.descriptor.url }
-        return lists
+        guard let status = (link as? ConfigurationMirror)?.status, status.knowsSubscriptions else {
+            return groupMetadata.compactMapValues(\.subscriptionURL)
+        }
+        return Dictionary(status.subscriptions.map { ($0.descriptor.groupID, $0.descriptor.url) }, uniquingKeysWith: { $1 })
     }
     /// The service goes on updating an online list whatever a restore brings, and would make its group again days later, without its name.
     /// So a list that the file does not have stays, where the person can see it and remove it.

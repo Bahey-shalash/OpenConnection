@@ -24,7 +24,14 @@ import PolicyWire
     /// The service is gone, and what it said about the filter says nothing about the one that comes back.
     func forgetVerification() { (filterVerification, lostVerification) = (nil, false) }
     public internal(set) var trafficStatus: TrafficStoreStatus?
-    public internal(set) var subscriptions: [SubscriptionInfo] = []
+    public private(set) var subscriptions: [SubscriptionInfo] = []
+    /// The service has said which lists it fetches. Before that, an empty `subscriptions` says nothing.
+    private(set) var knowsSubscriptions = false
+    /// A call that got no answer leaves what is known.
+    func take(subscriptions read: [SubscriptionInfo]?) {
+        guard let read else { return }
+        (subscriptions, knowsSubscriptions) = (read, true)
+    }
     /// The file the online list store was set aside under because it could not be read, until a list is added again.
     public internal(set) var unreadableSubscriptionStore: String?
     /// Signature requirements the service remembers for programs (Settings > Security).
@@ -83,7 +90,7 @@ import PolicyWire
         focus = nil
         forgetVerification()
         trafficStatus = nil
-        subscriptions = []
+        (subscriptions, knowsSubscriptions) = ([], false)
         unreadableSubscriptionStore = nil
         repairs = nil
     }
@@ -130,7 +137,7 @@ extension ConfigurationMirror {
         status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus
         status.take(verification: try? await backend.filterVerification())
         status.trafficStatus = try? await backend.trafficStatus()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         status.codeRequirements = (try? await backend.codeRequirements()) ?? status.codeRequirements
         // Disconnected meanwhile.
@@ -138,7 +145,7 @@ extension ConfigurationMirror {
     }
     public func refreshSubscriptions() async {
         guard let backend else { return }
-        do { status.subscriptions = try await backend.subscriptions() } catch { syncMessage = errorText(error) }
+        do { status.take(subscriptions: try await backend.subscriptions()) } catch { syncMessage = errorText(error) }
     }
     public func refreshCodeRequirements() async {
         guard let backend else { return }

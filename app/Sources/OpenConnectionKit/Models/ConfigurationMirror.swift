@@ -411,7 +411,7 @@ import PolicyWire
             applying { repository.activeProfileID = s.profileID }
         }
         if kinds.contains(.subscriptions) {
-            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            status.take(subscriptions: try? await backend.subscriptions())
             status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         }
         if kinds.contains(.network) { status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus }

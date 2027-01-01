@@ -107,7 +107,9 @@ extension ConfigurationMirror {
             await reloadConfiguration()
             // A reload that was under way when the list was added knew no such group and dropped its name.
             if repository.groups.contains(where: { $0.id == groupID }) { repository.groupMetadata[groupID] = metadata }
-            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            // The new list is known also when this call gets no answer.
+            let others = status.subscriptions.filter { $0.descriptor.id != info.descriptor.id }
+            status.take(subscriptions: (try? await backend.subscriptions()) ?? (status.knowsSubscriptions ? others + [info] : nil))
             repository.persist()
             let known = BuiltInBlocklists.suggestedSubscriptions.first { $0.url == valid.absoluteString }
             if let known, !known.letsThrough.isEmpty { try? await letLinksThrough(known.letsThrough, inList: groupID) }
@@ -136,7 +138,7 @@ extension ConfigurationMirror {
             }
         }
         await reloadConfiguration()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         // The name goes last, so that nothing still shown loses it.
         if deleteRules { repository.groupMetadata.removeValue(forKey: info.descriptor.groupID) }
         repository.persist()
@@ -147,7 +149,7 @@ extension ConfigurationMirror {
         await sendEdits()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(errorText(error)) }
         await reloadConfiguration()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
     }
     /// How often the list is fetched from now on: only when asked, weekly or monthly.
     public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
@@ -156,7 +158,7 @@ extension ConfigurationMirror {
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
             throw StoreError.invalid(errorText(error))
         }
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
@@ -165,7 +167,7 @@ extension ConfigurationMirror {
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(errorText(error)) }
         if result.applied { await reloadConfiguration() }
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         return result
     }
 }

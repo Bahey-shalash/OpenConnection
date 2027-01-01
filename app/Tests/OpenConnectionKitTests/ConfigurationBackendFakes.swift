@@ -61,7 +61,13 @@ actor FakeBackend: ConfigurationBackend {
         return verification
     }
     func trafficStatus() async throws -> TrafficStoreStatus { traffic }
-    func subscriptions() async throws -> [SubscriptionInfo] { subs }
+    private var losesLists = false
+    /// The service does not answer which lists it has.
+    func setLosesLists(_ on: Bool) { losesLists = on }
+    func subscriptions() async throws -> [SubscriptionInfo] {
+        if losesLists { throw AgentClientError.timedOut }
+        return subs
+    }
     private var refusesLists = false
     func setRefusesLists() { refusesLists = true }
     private var losesListAnswer = false

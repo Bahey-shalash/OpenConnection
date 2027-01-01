@@ -112,6 +112,18 @@ extension ConfigurationMirrorTests {
         #expect(store.groupName(list) == "Ads" && store.repository.groupMetadata[list]?.kind == .imported)
         #expect(store.repository.groupMetadata[list]?.subscriptionURL == nil && !store.repository.has(suggested))
     }
+    @Test("an address the app noted of a list goes with a file once the service has said that it does not fetch it, and not before", arguments: [true, false])
+    func anOldAddressGoes(serviceAnswers: Bool) async throws {
+        let backend = FakeBackend()
+        await backend.setLosesLists(!serviceAnswers)
+        let store = makeStore()
+        await store.attach(backend)
+        let list = try store.repository.addGroup(name: "Ads", isBlocklist: true).id
+        store.repository.updateGroupMetadata(list) { ($0.kind, $0.subscriptionURL) = (.subscribed, BuiltInBlocklists.adList.url) }
+        try store.repository.importBackup(store.exportBackup(), chosenFile: true)
+        #expect(store.repository.groupMetadata[list]?.subscriptionURL == (serviceAnswers ? nil : BuiltInBlocklists.adList.url))
+        #expect(store.repository.groupMetadata[list]?.kind == (serviceAnswers ? .imported : .subscribed))
+    }
     @Test("a file is offered to a list of the person's own, and not to one whose next update would drop it")
     func importingIntoAList() async throws {
         let store = makeStore()
