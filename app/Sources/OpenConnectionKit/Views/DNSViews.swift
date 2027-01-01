@@ -280,7 +280,7 @@ struct DNSDashboardView: View {
                         ? "Steps in when the first server fails or takes longer than 200 ms."
                         : "Answers your exceptions and the names of a VPN or company network, without encryption."
             ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let rate = c.successRate {
+            if let rate = c.successRate, let percent = c.successPercent {
                 VStack(alignment: .leading, spacing: 3) {
                     GeometryReader { box in
                         ZStack(alignment: .leading) {
@@ -288,12 +288,12 @@ struct DNSDashboardView: View {
                             Capsule().fill(Theme.allow).frame(width: box.size.width * rate)
                         }
                     }.frame(height: 6)
-                    Text("\(Int((rate * 100).rounded())) % succeeded").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(percent) % succeeded").font(.caption2).foregroundStyle(.secondary)
                 }.accessibilityElement(children: .combine)
             }
             if let e = c.endpoint { ValueLine("Server", e).help(Text(verbatim: e)) }
             ValueLine("Completed", "\(c.completed)")
-            ValueLine("Succeeded", c.successRate.map { "\(c.succeeded) (\(Int(($0 * 100).rounded())) %)" } ?? "\(c.succeeded)")
+            ValueLine("Succeeded", c.successPercent.map { "\(c.succeeded) (\($0) %)" } ?? "\(c.succeeded)")
             ValueLine("Failed", "\(c.failed)")
             ValueLine("Average / slowest", "\(Self.ms(c.averageMilliseconds)) / \(Self.ms(c.maximumMilliseconds))")
             if c.kind == .secondary { ValueLine("Used as failover", "\(c.failovers)") }

@@ -56,6 +56,13 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     public var aborted: Int
     public var lastError: String?
     public var successRate: Double? { completed > 0 ? Double(succeeded) / Double(completed) : nil }
+    /// The same in whole percent. 100 and 0 mean all and none: rounding must not say either of a server that is close to it.
+    var successPercent: Int? {
+        successRate.map { rate in
+            let percent = Int((rate * 100).rounded())
+            return succeeded == completed || succeeded == 0 ? percent : min(max(percent, 1), 99)
+        }
+    }
     public var id: String { kind.rawValue }
 }
 

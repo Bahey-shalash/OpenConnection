@@ -164,3 +164,21 @@ struct DNSPagesTests {
         #expect(DNSLogTable.blockedText(entry, in: graph.store.repository)?.contains("gone") == false)
     }
 }
+
+/// "% succeeded" on a DNS server's card.
+struct DNSSuccessPercentTests {
+    private func card(_ succeeded: Int, of completed: Int) -> DNSResolverCard {
+        DNSResolverCard(
+            kind: .primary, completed: completed, succeeded: succeeded, failed: completed - succeeded, failovers: 0, running: 0, aborted: 0)
+    }
+
+    @Test("a server with a failed lookup does not read 100 %, nor one with an answer 0 %")
+    func theEndsMeanWhatTheySay() {
+        #expect(card(999, of: 1000).successPercent == 99)
+        #expect(card(1, of: 1000).successPercent == 1)
+        #expect(card(1000, of: 1000).successPercent == 100)
+        #expect(card(0, of: 5).successPercent == 0)
+        #expect(card(3, of: 4).successPercent == 75)
+        #expect(card(0, of: 0).successPercent == nil)
+    }
+}
