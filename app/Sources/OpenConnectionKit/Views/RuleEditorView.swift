@@ -208,7 +208,7 @@ struct RuleEditorView: View {
     /// Brings back what was typed and not made. A sheet opened by a drop shows what was dropped instead.
     private func resume() {
         guard !prefilled, let kept = screen.newRuleDraft.kept else { return }
-        let back = kept.resumed(in: blank, groups: Set(repository.ruleGroups.map(\.id)), profiles: Set(repository.profiles.map(\.id)))
+        let back = kept.resumed(in: blank, groups: Set(repository.groupsTakingRules().map(\.id)), profiles: Set(repository.profiles.map(\.id)))
         var empty = RuleDraft(id: back.id, now: repository.now)
         empty.groupID = blank.groupID
         empty.profileID = blank.profileID
@@ -267,7 +267,7 @@ struct RuleEditorView: View {
         }
         Picker("Group", selection: form.groupID) {
             Text("No group").tag(String?.none)
-            ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+            ForEach(repository.groupsTakingRules(besides: rule?.groupID), id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
         }
         Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { form.wrappedValue.priorityLevel = $0 })) {
             ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }

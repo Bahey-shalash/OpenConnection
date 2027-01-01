@@ -280,7 +280,7 @@ struct RuleImportSheet: View {
                 ValueRow("Into") {
                     Picker("Into", selection: $target.moving(.standard)) {
                         Text("A New Group").tag(String?.none)
-                        ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+                        ForEach(repository.groupsTakingRules(), id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
                     }.fitsItsRow().labelsHidden()
                 }
                 if target != nil {

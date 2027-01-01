@@ -61,12 +61,14 @@ struct GroupInspector: View {
             }.disabled(settingsStore.editingLocked)
             ProfileApplicability(groupID: groupID, error: $error)
             Section("Rules") {
-                LabeledContent("Import rules") {
-                    Menu("Choose File…") {
-                        Button("Merge, Prefer Existing") { importFile(.retainExisting) }
-                        Button("Merge, Prefer Imported") { importFile(.preferImported) }
-                        Button("Replace Existing Rules") { importFile(.replaceGroup) }
-                    }.fixedSize().disabled(settingsStore.editingLocked)
+                if repository.takesRules(groupID) {
+                    LabeledContent("Import rules") {
+                        Menu("Choose File…") {
+                            Button("Merge, Prefer Existing") { importFile(.retainExisting) }
+                            Button("Merge, Prefer Imported") { importFile(.preferImported) }
+                            Button("Replace Existing Rules") { importFile(.replaceGroup) }
+                        }.fixedSize().disabled(settingsStore.editingLocked)
+                    }
                 }
                 Button("Export Rules…") { export() }
                 Button("Delete Group", role: .destructive) {

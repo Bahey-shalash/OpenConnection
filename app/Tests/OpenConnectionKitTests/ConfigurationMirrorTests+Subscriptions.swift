@@ -123,6 +123,23 @@ extension ConfigurationMirrorTests {
         try await store.mirror.removeSubscription(online, deleteRules: false)
         #expect(BlocklistChanges.takesFiles(online.descriptor.groupID, mirror: store.mirror), "it does not update any more")
     }
+    @Test("rules can be put into a group of the person's own, and not into one whose next update would drop them")
+    func rulesGoIntoOwnGroups() async throws {
+        let store = makeStore()
+        let local = try store.repository.addGroup(name: "Mine").id
+        #expect(store.repository.groupsTakingRules().map(\.id) == [local], "without the service nothing is fetched")
+        await store.attach(FakeBackend())
+        let own = try store.repository.addGroup(name: "Own").id
+        let online = try await store.mirror.addSubscription(url: "https://lists.example.org/rules.json", name: "Shared", kind: .ruleGroup)
+        let fetched = online.descriptor.groupID
+        #expect(store.repository.ruleGroups.contains { $0.id == fetched })
+        #expect(!store.repository.takesRules(fetched))
+        #expect(store.repository.takesRules(own))
+        #expect(store.repository.groupsTakingRules().map(\.id) == [own])
+        #expect(Set(store.repository.groupsTakingRules(besides: fetched).map(\.id)) == [own, fetched], "a rule of the list names its group")
+        try await store.mirror.removeSubscription(online, deleteRules: false)
+        #expect(store.repository.takesRules(fetched), "it does not update any more")
+    }
     @Test("a list of the person's own is removed with a way back, and the lists from the web stay")
     func removingAnOwnListOnTheRulesPage() async throws {
         let backend = FakeBackend()

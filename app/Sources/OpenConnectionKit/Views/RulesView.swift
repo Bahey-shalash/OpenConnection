@@ -106,7 +106,7 @@ struct RulesContentView: View {
             if named { RulesScopeHeader(actions: actions, importing: startImport) }
             if item.hasControls(count: list.count) { RulesControlBar(actions: actions, list: made, selection: selection) }
             RulesNotices()
-            if !item.isBlocklist && item != .suggestion(.expiredTemporary) && !(repository.ruleGroups.isEmpty && repository.profiles.isEmpty) {
+            if !item.isBlocklist && item != .suggestion(.expiredTemporary) && !(repository.groupsTakingRules().isEmpty && repository.profiles.isEmpty) {
                 RuleShelf(actions: actions)
             }
             if case .blocklist(let id) = item {
@@ -165,9 +165,11 @@ struct RulesContentView: View {
     }
     private func startImport() { if case .blocklist(let id) = item { importingInto = id } }
 
+    /// The group on the page, when it takes rules of the person's own.
+    private var groupForNewRules: String? { item.groupForNewRule.flatMap { repository.takesRules($0) ? $0 : nil } }
     private func newRuleSheet(_ new: NewRule) -> some View {
         RuleEditorView(
-            now: repository.now, rule: nil, group: item.groupForNewRule, profile: item.profileForNewRule, prefill: new.prefill, style: .sheet,
+            now: repository.now, rule: nil, group: groupForNewRules, profile: item.profileForNewRule, prefill: new.prefill, style: .sheet,
             onDone: { id in
                 newRule = nil
                 if let id { actions.reveal(id) }
@@ -176,7 +178,7 @@ struct RulesContentView: View {
     }
     @ViewBuilder private func ruleFileSheet(_ file: ImportedFile) -> some View {
         if let rules = file.rules {
-            RuleImportSheet(name: file.url.deletingPathExtension().lastPathComponent, rules: rules, group: item.groupForNewRule) {
+            RuleImportSheet(name: file.url.deletingPathExtension().lastPathComponent, rules: rules, group: groupForNewRules) {
                 showScope(.group($0))
             }
         } else {

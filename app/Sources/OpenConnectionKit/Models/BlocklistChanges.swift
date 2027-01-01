@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 /// What a blocklist takes from a drop, and when removing one cannot be taken back.
 @MainActor enum BlocklistChanges {
@@ -44,4 +45,11 @@ import Foundation
         if notLoaded != nil || isPaused { return .partlyLoaded }
         return entries > ChangeHistory.largest ? .tooLong : nil
     }
+}
+
+extension RuleRepository {
+    /// Whether a person's own rules can go into a group. The next update of one that the service fetches would drop them.
+    func takesRules(_ groupID: String) -> Bool { (link as? ConfigurationMirror).map { BlocklistChanges.takesFiles(groupID, mirror: $0) } ?? true }
+    /// The groups a rule can be put into, in the order the pages show them. `current` is where the rule is already, and it may stay there.
+    func groupsTakingRules(besides current: String? = nil) -> [RuleGroup] { shownRuleGroups.filter { $0.id == current || takesRules($0.id) } }
 }
