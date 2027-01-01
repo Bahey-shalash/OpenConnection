@@ -60,8 +60,8 @@ struct NewAppsPicker: View {
                 if let profile = repository.profiles.first(where: { $0.id == repository.activeProfileID }) {
                     Text(verbatim: tr("Holds while the profile “%@” is on.", profile.name)).font(.caption).foregroundStyle(.secondary)
                 }
-                // Otherwise it reads as if Allow let a new app's telemetry through.
-                if repository.blocklists.contains(where: \.enabled) {
+                // Otherwise it reads as if Allow let a new app's telemetry through. With protection off it does.
+                if controls.listsApply, repository.blocklists.contains(where: \.enabled) {
                     Text("Trackers on your blocklists are always blocked.").font(.caption).foregroundStyle(.secondary)
                 }
             }
