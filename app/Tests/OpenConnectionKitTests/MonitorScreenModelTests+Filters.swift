@@ -103,6 +103,11 @@ extension MonitorScreenModelTests {
         #expect(!model.placeListIsCut, "no place is picked")
         model.geo.toggle("DE||Berlin")
         #expect(model.placeListIsCut)
+        #expect(model.placeListNote == tr("Only the newest connections are listed here. The map counts all of them."))
+        // The map has a limit too, and the line under it says so.
+        traffic.geo?.truncated = true
+        await model.refresh()
+        #expect(model.placeListNote == tr("Only the newest connections are listed here. The map counts more of them, but not all."))
         model.toggleFilter(.incoming)
         #expect(!model.placeListIsCut, "with a filter the map counts the list's own connections")
     }

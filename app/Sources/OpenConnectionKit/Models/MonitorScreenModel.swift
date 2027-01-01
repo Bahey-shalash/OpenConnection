@@ -177,6 +177,14 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
     /// Places are picked, and the list holds only the newest of their connections while the map counts all of them.
     var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && listIsCut }
+    /// What stands above such a list.
+    var placeListNote: String? {
+        guard placeListIsCut else { return nil }
+        // The service reads only so many connections for the map.
+        return geo.summary?.truncated == true
+            ? tr("Only the newest connections are listed here. The map counts more of them, but not all.")
+            : tr("Only the newest connections are listed here. The map counts all of them.")
+    }
     /// The list holds only the newest connections of what is asked for. What is counted in it is then not all there is.
     var listIsCut: Bool { (isNarrowed ? feed.isNarrowedCut : feed.isCut) || feed.chart.reachesBehindConnections(feed.connections, now: feed.moment) }
     /// The bars under the list.

@@ -39,7 +39,7 @@ private struct MonitorNotices: View {
         let isNarrowed = !monitor.narrowedBy.isEmpty
         VStack(spacing: 0) {
             if isNarrowed { MonitorNarrowedBar().transition(.card) }
-            if monitor.placeListIsCut { CutListNote().transition(.card) }
+            if let note = monitor.placeListNote { CutListNote(text: note).transition(.card) }
             if let problem = monitor.feed.statisticsProblem {
                 Banner(text: problem, kind: .problem).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6).transition(.card)
             }
@@ -206,8 +206,9 @@ struct ListKeeping: ViewModifier {
 
 /// The map counts every connection of the range, the list holds the newest ones: without a word the numbers seem to disagree.
 private struct CutListNote: View {
+    let text: String
     var body: some View {
-        Text("Only the newest connections are listed here. The map counts all of them.").font(.caption).foregroundStyle(.secondary)
+        Text(verbatim: text).font(.caption).foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6)
     }
 }
