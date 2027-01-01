@@ -79,6 +79,22 @@ struct DNSPagesTests {
         #expect(repository.siteAccess(of: site) == .open)
     }
 
+    @Test("another list counts as blocking a site only while it does not leave the site out", arguments: [true, false])
+    func blockingWhileTheOtherListLeavesTheSiteOut(holdsInThisProfile: Bool) throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let site = "ads.example.com"
+        let list = try repository.myBlocklist().id
+        let travel = try graph.profiles.create(name: "Travel", mode: .silentAllow, networks: [])
+        let home = try graph.profiles.create(name: "Home", mode: .silentAllow, networks: [])
+        try repository.setGroup(list, disabled: true, inProfile: travel.id)
+        try repository.allowSite(site, includesSubdomains: false, profiles: [holdsInThisProfile ? travel.id : home.id])
+        repository.activeProfileID = travel.id
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let blocked = String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), site)
+        #expect(graph.history.said?.text == (holdsInThisProfile ? tr("Not blocked while the profile “%@” is on", "Travel") : blocked))
+    }
+
     @Test("a site is not said to be blocked for every app while a stronger rule lets one reach it")
     func blockingSaysWhenAnAppStillGetsThrough() throws {
         let graph = try graph()

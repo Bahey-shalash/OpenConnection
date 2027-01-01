@@ -35,6 +35,15 @@ extension RuleRepository {
     private func names(_ name: String, _ list: RuleGroup) -> Bool {
         rules(inGroup: list.id).contains { $0.enabled != false && $0.destination?.value.map { Self.isCovered(name, by: $0.lowercased()) } == true }
     }
+    /// The name in "Allowed Anyway" that lets `site` through `list` now: its own, or one above it with everything under it. Exceptions are stored
+    /// in the `xn--` form of a name.
+    func allowance(of site: String, in list: RuleGroup) -> String? {
+        guard let name = HostnameNormalizer.aceName(site, trailingDot: .stripOne) else { return nil }
+        return list.exceptions?.first {
+            !$0.hasExpired(at: now) && $0.holds(inProfile: activeProfileID)
+                && ($0.name == name || $0.includesSubdomains == true && Self.isCovered(name, by: $0.name))
+        }?.name
+    }
     func siteAccess(of entry: DNSLogEntry) -> DNSSiteAccess { siteAccess(of: entry.name, blockedBy: entry.ruleID) }
 
     /// What to say once `sites` are on Sites You Blocked: `said`, unless the list does not count in this profile or a stronger rule still lets an
@@ -42,7 +51,7 @@ extension RuleRepository {
     func told(_ said: String, blocked sites: [String]) -> String {
         let others = blocklists.filter { $0.id != ownBlocklist?.id && group($0.id, appliesIn: activeProfileID) }
         if let list = ownBlocklist, list.enabled, !group(list.id, appliesIn: activeProfileID),
-            sites.contains(where: { site in !others.contains { names(site.lowercased(), $0) } })
+            sites.contains(where: { site in !others.contains { names(site.lowercased(), $0) && allowance(of: site, in: $0) == nil } })
         {
             return tr("Not blocked while the profile “%@” is on", profiles.first { $0.id == activeProfileID }?.name ?? "")
         }
