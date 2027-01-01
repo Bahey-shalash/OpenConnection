@@ -108,6 +108,12 @@ struct DNSCommandsTests {
         for line in lines { #expect(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] != nil) }
     }
 
+    @Test("a server with a failed lookup does not read 100%, nor one with an answer 0%")
+    func theEndsOfTheSuccessRateMeanWhatTheySay() {
+        let rates = [(999, 1000), (1, 1000), (1000, 1000), (0, 5), (3, 4), (0, 0)].map { DNSCommands.successRate($0.0, of: $0.1) }
+        #expect(rates == ["99%", "1%", "100%", "0%", "75%", "-"])
+    }
+
     @Test("metrics view shows cards and staleness")
     func metricsViewShowsCardsAndStaleness() async {
         let s = service()

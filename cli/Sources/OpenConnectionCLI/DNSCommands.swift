@@ -126,6 +126,12 @@ enum DNSCommands {
         return line + Format.systemAccount(e.userID)
     }
 
+    /// Whole percent. 100% and 0% mean all and none, as on the app's DNS page: rounding must not say either of a server that is close to it.
+    static func successRate(_ succeeded: Int, of completed: Int) -> String {
+        guard completed > 0 else { return "-" }
+        let percent = Int((100 * Double(succeeded) / Double(completed)).rounded())
+        return "\(succeeded == completed || succeeded == 0 ? percent : min(max(percent, 1), 99))%"
+    }
     static func metricsText(_ snapshot: DNSMetricsSnapshot, zone: TimeZone) -> String {
         guard let report = snapshot.report else { return "No metrics yet: the DNS proxy has not reported to the service." }
         var lines: [String] = []
@@ -150,7 +156,7 @@ enum DNSCommands {
             guard let m = card else { continue }
             lines.append("")
             lines.append("\(title): \(m.endpoint ?? "unknown")\(m.dnsProtocol.map { " (\($0.rawValue))" } ?? "")")
-            let rate = m.completionCount > 0 ? String(format: "%.0f%%", 100 * Double(m.successCount) / Double(m.completionCount)) : "-"
+            let rate = successRate(m.successCount, of: m.completionCount)
             lines.append(
                 "  completed \(m.completionCount), succeeded \(m.successCount) (\(rate)), failed \(m.failureCount), aborted \(m.abortionCount)"
                     + (m.secondaryUsageCount > 0 ? ", secondary used \(m.secondaryUsageCount)" : ""))
