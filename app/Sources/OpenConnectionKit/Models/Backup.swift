@@ -415,3 +415,14 @@ private struct BackupContents: Equatable {
         settings = state.settings
     }
 }
+
+extension LSBackupImportResult {
+    /// What the file brings, counted. In the file a blocklist is a group too, for a person it is none.
+    var contents: String {
+        let groups = configuration.policy.groups ?? []
+        let lists = groups.count(where: \.isBlocklist)
+        return tr(
+            "%lld of %lld rules can be restored. Profiles: %lld. Rule groups: %lld. Blocklists: %lld.", report.carriedRuleCount, report.sourceRuleCount,
+            configuration.profiles.count, groups.count - lists, lists)
+    }
+}

@@ -42,6 +42,20 @@ extension BackupControllerTests {
         #expect(store.rules.count == 2, "what the lists block is still blocked")
     }
 
+    /// Every blocklist was counted as a rule group, so a person without a group read that the file holds many.
+    @Test("the review counts a blocklist as a blocklist and not as a rule group")
+    func theReviewCountsListsApart() throws {
+        let store = try makeStore()
+        func contents() throws -> String {
+            let review = wizard(store)
+            review.choose(data: try review.exportBackup(lossless: true).data, name: "one")
+            return try #require(review.preview).contents
+        }
+        #expect(try contents().hasSuffix("Rule groups: 0. Blocklists: 0."))
+        _ = try ownGroups(in: store)
+        #expect(try contents() == "2 of 2 rules can be restored. Profiles: 0. Rule groups: 1. Blocklists: 2.")
+    }
+
     @Test("a restore keeps the names and kinds of the groups, here and on a Mac that has its own lists", arguments: [false, true])
     func restoreKeepsTheNamesOfTheGroups(anotherMac: Bool) throws {
         let origin = makeStore()

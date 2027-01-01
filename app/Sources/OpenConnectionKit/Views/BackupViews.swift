@@ -85,19 +85,13 @@ struct BackupWizardView: View {
     private var review: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = controller.preview {
-                let r = preview.report
                 ToolCard {
                     Label {
                         Text(verbatim: controller.fileName ?? "").font(.headline).lineLimit(1).truncationMode(.middle)
                     } icon: {
                         Image(systemName: "doc.text")
                     }
-                    Text(
-                        """
-                        \(r.carriedRuleCount) of \(r.sourceRuleCount) rules, \(preview.configuration.profiles.count) profiles and \
-                        \((preview.configuration.policy.groups ?? []).count) rule groups can be restored.
-                        """
-                    ).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: preview.contents).fixedSize(horizontal: false, vertical: true)
                     if controller.newRules > 0 { ToolNote(tr("Rules you have not approved yet, which stay new: %lld.", controller.newRules)) }
                     ForEach(controller.ownerNotes, id: \.self) { ToolNote($0, tint: Theme.ask) }
                     if controller.mayTakeOver {

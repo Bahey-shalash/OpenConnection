@@ -23,12 +23,12 @@ extension CatalogueTests {
     @Test("what a backup holds reads right for one of each", arguments: ["en", "de"])
     func whatABackupHoldsReadsRightForOneOfEach(language: String) throws {
         let lookup = try ShippedCatalogue.cached().lookup(language: language)
-        let text = String(format: lookup.text("%lld of %lld rules, %lld profiles and %lld rule groups can be restored."), 1, 1, 1, 1)
+        let text = String(format: lookup.text("%lld of %lld rules can be restored. Profiles: %lld. Rule groups: %lld. Blocklists: %lld."), 1, 1, 1, 1, 1)
         #expect(
             text
                 == (language == "en"
-                    ? "Rules that can be restored: 1 of 1. Profiles: 1. Rule groups: 1."
-                    : "Wiederherstellbare Regeln: 1 von 1. Profile: 1. Regelgruppen: 1."))
+                    ? "Rules that can be restored: 1 of 1. Profiles: 1. Rule groups: 1. Blocklists: 1."
+                    : "Wiederherstellbare Regeln: 1 von 1. Profile: 1. Regelgruppen: 1. Blocklisten: 1."))
     }
 
     @Test("without a catalogue the key is filled in")

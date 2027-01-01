@@ -245,19 +245,19 @@
         }
       }
     },
-    "%lld of %lld rules, %lld profiles and %lld rule groups can be restored.": {
+    "%lld of %lld rules can be restored. Profiles: %lld. Rule groups: %lld. Blocklists: %lld.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rules that can be restored: %lld of %lld. Profiles: %lld. Rule groups: %lld."
+            "value": "Rules that can be restored: %lld of %lld. Profiles: %lld. Rule groups: %lld. Blocklists: %lld."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wiederherstellbare Regeln: %lld von %lld. Profile: %lld. Regelgruppen: %lld."
+            "value": "Wiederherstellbare Regeln: %lld von %lld. Profile: %lld. Regelgruppen: %lld. Blocklisten: %lld."
           }
         }
       }
@@ -12083,6 +12083,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gefiltert"
+          }
+        }
+      }
+    },
+    "Online list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online-Liste"
           }
         }
       }
