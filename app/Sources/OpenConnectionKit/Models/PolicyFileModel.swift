@@ -37,6 +37,8 @@ public struct PolicyFileReview: Sendable {
     var agreesToUnblock = false
     /// The file that goes back to the lists before the last approval.
     private(set) var previous: URL?
+    /// What the lists before the last approval were called. A policy file cannot say it, so going back takes it from here.
+    private var previousNotes: [String: GroupMetadata] = [:]
 
     private let mirror: ConfigurationMirror
     private let feed: MonitorFeed
@@ -56,7 +58,7 @@ public struct PolicyFileReview: Sendable {
         page = .chooseFile
         review = nil
         problem = nil
-        previous = nil
+        (previous, previousNotes) = (nil, [:])
         agreesToUnblock = false
     }
 
@@ -87,9 +89,14 @@ public struct PolicyFileReview: Sendable {
             let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
             let replaced = try PolicyFile.exporting(managed, of: snapshot.configuration, isPublicSuffix: RegistrableDomain.isPublicSuffix)
             try await Self.write(replaced, as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(), replacing: true)
+            let (repository, back) = (self.mirror.repository, approved.url == self.previous ? self.previousNotes : [:])
+            self.previousNotes = repository.groupMetadata.filter { managed.contains($0.key) }
             _ = try await backend.apply(change)
             await self.mirror.reloadConfiguration()
-            self.mirror.repository.onReplaced()
+            for (id, note) in back where !managed.contains(id) { repository.updateGroupMetadata(id) { $0 = note } }
+            // Saved also without that, or a later list would be called like the one that had its place.
+            repository.persist()
+            repository.onReplaced()
             self.previous = approved.url.deletingLastPathComponent().appendingPathComponent(PolicyFolder.previousPath)
             self.page = .finished
         }

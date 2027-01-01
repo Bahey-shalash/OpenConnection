@@ -83,6 +83,41 @@ import Testing
         #expect(!model.busy)
     }
 
+    @Test("going back from a policy file brings a list back under the name the person gave it, also after the next start")
+    func goingBackKeepsTheNameOfAList() async throws {
+        let scratch = ScratchFolder("policy-names")
+        func file(_ lists: [String]) throws -> URL {
+            let folder = try scratch.directory()
+            let all = lists.map { PolicyFile.List(id: $0, path: $0 + ".txt", format: .domains) }
+            try PolicyFile(mode: .enforce, profiles: [:], lists: all, exceptions: []).serialized().write(to: folder.appendingPathComponent("policy.json"))
+            for name in lists { try Data("\(name).example\n".utf8).write(to: folder.appendingPathComponent(name + ".txt")) }
+            return folder.appendingPathComponent("policy.json")
+        }
+        let backend = FakeBackend()
+        let store = await attached(backend)
+        let model = PolicyFileModel(mirror: store.mirror, feed: MonitorFeed(clock: ManualClock()))
+        func approve() async {
+            model.agreesToUnblock = true
+            await model.approve()
+            #expect(model.page == .finished && model.problem == nil)
+            await store.mirror.settingsSync.pushNow()
+        }
+        await model.open(try file(["ads", "more"]))
+        await approve()
+        let more = try #require(store.blocklists.first { $0.id.hasSuffix("more") }?.id)
+        try store.repository.renameGroup(more, name: "Trackers", details: "")
+        await store.flushRemote()
+        await model.open(try file(["ads"]))
+        await approve()
+        #expect(store.blocklists.count == 1)
+        await model.goBack()
+        await approve()
+        #expect(store.groupName(more) == "Trackers")
+        let next = makeStore()
+        await next.attach(backend)
+        #expect(next.groupName(more) == "Trackers")
+    }
+
     @Test("a review says when the history is longer than what was looked at", arguments: [(5_000, true), (5_001, false)])
     func aLongHistoryIsNotReadAsWhole(rows: Int, whole: Bool) async throws {
         let scratch = ScratchFolder("policy-history")
