@@ -87,6 +87,23 @@ import Testing
         #expect(store.repository.groups.map(\.id) == [group] && !store.lastChangeFailed)
     }
 
+    @Test("a list that was added while no answer came is not added again with the next wish")
+    func aListAddedInSilence() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        await store.attach(backend)
+        store.settings.general.adListWanted = true
+        await backend.loseNextListAnswer()
+        await backend.setLosesLists(true)
+        await #expect(throws: (any Error).self) { try await store.mirror.addWantedAdList() }
+        #expect(store.settings.general.adListWanted && !store.repository.has(list), "nobody can tell yet")
+        await backend.setLosesLists(false)
+        await store.mirror.refreshStatus()
+        #expect(store.repository.has(list))
+        try await store.mirror.addWantedAdList()
+        #expect(store.mirror.status.subscriptions.count == 1 && !store.settings.general.adListWanted)
+    }
+
     @Test("a wish made again for a list that is here adds no second one")
     func aSecondWishAddsNothing() async throws {
         let store = makeStore()

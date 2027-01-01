@@ -84,8 +84,11 @@ extension RuleRepository {
         }
         return name
     }
-    /// This public list was added already.
-    func has(_ list: SuggestedSubscription) -> Bool { groups.contains { groupMetadata[$0.id]?.subscriptionURL == list.url } }
+    /// This public list was added already. The service may have one that the app has no note of, when its answer got lost.
+    func has(_ list: SuggestedSubscription) -> Bool {
+        groups.contains { groupMetadata[$0.id]?.subscriptionURL == list.url }
+            || (link as? ConfigurationMirror)?.status.subscriptions.contains { $0.descriptor.url == list.url } == true
+    }
 }
 
 extension ConfigurationMirror {
