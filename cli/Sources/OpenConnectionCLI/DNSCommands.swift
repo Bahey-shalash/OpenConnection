@@ -96,15 +96,18 @@ enum DNSCommands {
             filter.since = nil
             if more { continue }
             polls += 1
-            if !stream {
-                if printed == 0 {
+            if printed == 0, polls == 1 {
+                // Without the proxy nothing is recorded, however often one asks or however long one follows.
+                if try await service.filterVerification().dnsProxyConnected == false {
+                    ctx.err("No entries. The DNS proxy is not connected, so no DNS queries are recorded.")
+                } else if !stream {
                     ctx.err(
                         "No entries. The service records DNS queries only while somebody watches; this request switched recording on for about two "
                             + "minutes. Run it again, or use --stream."
                     )
                 }
-                break
             }
+            if !stream { break }
             if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true

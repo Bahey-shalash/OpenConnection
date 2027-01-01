@@ -202,4 +202,14 @@ struct DNSCommandsTests {
         let out = await invoke(["dns-log"], service: s).out
         #expect(out.contains("a?b.example") && out.contains("[x?y]") && out.contains("A 1?31m"), "\(out.debugDescription)")
     }
+
+    @Test("without a connected DNS proxy the empty log does not ask to try again")
+    func anEmptyLogSaysThatTheProxyIsNotConnected() async {
+        let s = FakeService(configuration: sampleConfiguration())
+        s.verification.dnsProxyConnected = false
+        for command in [["dns-log"], ["dns-log", "--stream", "--count", "2"]] {
+            let run = await invoke(command, service: s)
+            #expect(run.err.contains("The DNS proxy is not connected") && !run.err.contains("Run it again"), "\(command): \(run.err)")
+        }
+    }
 }
