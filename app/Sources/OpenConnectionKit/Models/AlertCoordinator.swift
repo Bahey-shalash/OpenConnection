@@ -343,10 +343,10 @@ import PolicyWire
     /// Extra-high priority deny rule for every connection of this process, then the verdict.
     public func denyAnyConnection() async {
         guard queue.current != nil else { return }
-        queue.choice.scope = .anyServer
-        queue.choice.portDetail = .anyPortAndProtocol
-        queue.choice.lifetime = .forever
-        await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true))
+        // Beside what is chosen: a failed try must not leave "any server, for good" picked for an Allow.
+        var block = queue.choice
+        (block.scope, block.portDetail, block.lifetime) = (.anyServer, .anyPortAndProtocol, .forever)
+        await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true, choice: block))
     }
     public func disableIdentityCheck(by press: AnswerPress) {
         guard let request = queue.current, counts(press) else { return }

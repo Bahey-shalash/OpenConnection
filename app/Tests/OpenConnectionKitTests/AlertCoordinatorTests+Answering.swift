@@ -106,6 +106,21 @@ extension AlertCoordinatorTests {
         #expect(c.autoDecisions.last?.action == .deny)
     }
 
+    @Test("a Block This App that fails leaves no choice of its own behind in the question")
+    func aFailedBlockThisAppLeavesTheChoice() async {
+        let r = AlertRequest(
+            flowID: "f", processPath: "/tmp/evil", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
+            signatureIssue: SignatureIssue(kind: .modified, detail: "changed"))
+        let (c, source, _, _, _) = await coordinatorWithNotifier([r])
+        let chosen = c.queue.choice
+        await source.setFail(true)
+        await c.denyAnyConnection()
+        #expect(c.problem != nil && c.queue.pending.count == 1)
+        // With the check switched off the same question offers Allow, with what is chosen.
+        c.disableIdentityCheck(by: .person)
+        #expect(c.queue.choice == chosen, "not every server, for good")
+    }
+
     @Test("denying any connection makes an extra high priority rule")
     func denyingAnyConnectionMakesAnExtraHighPriorityRule() async throws {
         let r = AlertRequest(
