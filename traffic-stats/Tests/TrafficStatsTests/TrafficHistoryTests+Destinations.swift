@@ -70,6 +70,27 @@ extension TrafficHistoryTests {
         #expect(plain.destinationCount == 0)
     }
 
+    @Test("a destination was last seen when its connection was")
+    func aDestinationWasLastSeenWhenItsConnectionWas() throws {
+        var h = try TrafficHistory(configuration: .allTime)
+        func check(_ at: Int64, _ what: Comment) {
+            #expect(h.connections().map(\.lastSeen) == [at], what)
+            #expect(h.destinations().map(\.lastSeen) == [at], what)
+        }
+        h.apply(.event(.open(at: t0, connectionID: "a", codeIdentity: "/p", host: "h.example", outcome: .allowed)))
+        h.apply(.event(.data(at: t0 + 3_600, connectionID: "a", bytesIn: 0, bytesOut: 0)))
+        check(t0 + 3_600, "quiet, but open")
+        h.apply(.event(.close(at: t0 + 5_000, connectionID: "a")))
+        check(t0 + 5_000, "closed")
+        // A program that asks again for a blocked site opens the row it has.
+        h.apply(.event(.open(at: t0 + 6_000, connectionID: "a", codeIdentity: "/p", host: "h.example", outcome: .allowed)))
+        check(t0 + 6_000, "opened again")
+        #expect(h.destinations().first?.connections == 1)
+        // A late report does not take it back.
+        h.apply(.event(.data(at: t0 + 5_500, connectionID: "a", bytesIn: 0, bytesOut: 0)))
+        check(t0 + 6_000, "a late report")
+    }
+
     @Test("hiding a connection takes it out of its destination")
     func hidingAConnectionTakesItOutOfItsDestination() throws {
         var h = try TrafficHistory(configuration: .allTime)

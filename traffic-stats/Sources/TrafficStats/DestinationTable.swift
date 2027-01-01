@@ -42,11 +42,12 @@ struct DestinationTable: Sendable, Equatable {
     }
 
     /// Bytes of a connection of the pair.
-    mutating func recordData(_ key: Key, at: Int64, counters: Counters) {
-        guard var entry = entries[key] else { return }
-        entry.lastSeen = max(entry.lastSeen, at)
-        entry.counters.add(counters)
-        entries[key] = entry
+    mutating func recordData(_ key: Key, counters: Counters) { entries[key]?.counters.add(counters) }
+
+    /// A connection of the pair was seen: it opened again, reported or ended.
+    mutating func noteSeen(_ key: Key, at: Int64) {
+        guard let known = entries[key]?.lastSeen, known < at else { return }
+        entries[key]?.lastSeen = at
     }
 
     /// Takes a hidden connection's share out of its pair. Its address and rule go when they were the hidden connection's, so nothing of the

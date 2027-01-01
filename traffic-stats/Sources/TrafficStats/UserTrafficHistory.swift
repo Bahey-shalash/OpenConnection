@@ -262,7 +262,7 @@ struct UserTrafficHistory: Sendable {
                 return .duplicateOpen
             }
             connections.values[ix].closedAt = -1
-            connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, e.at)
+            noteSeen(ix, at: e.at)
             return nil
         }
         if connections.count >= configuration.maxConnections {
@@ -319,7 +319,7 @@ struct UserTrafficHistory: Sendable {
     private mutating func recordData(_ e: TrafficEvent, at p: (tier: Int, index: Int64)) -> RejectReason? {
         guard let ix = connections.index(forKey: e.connectionID) else { return .unknownConnection }
         guard connections.values[ix].closedAt < 0 else { return .closedConnection }
-        connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, e.at)
+        noteSeen(ix, at: e.at)
         let c = Counters(bytesIn: e.bytesIn, bytesOut: e.bytesOut)
         guard !c.isZero else { return nil }
         connections.values[ix].totals.add(c)
@@ -328,9 +328,17 @@ struct UserTrafficHistory: Sendable {
         let spilled = credit(c, v.processKey, v.hostKey, v.domainKey, v.ruleKey, p)
         for k in spilled { connections.values[ix].overflowed[e.at, default: [:]][k, default: Counters()].add(c) }
         if configuration.maxDestinations > 0, v.hostKey != Self.none {
-            destinations.recordData(DestinationTable.Key(process: v.processKey, host: v.hostKey), at: e.at, counters: c)
+            destinations.recordData(DestinationTable.Key(process: v.processKey, host: v.hostKey), counters: c)
         }
         return nil
+    }
+
+    /// A row and its destination were seen last at the same moment, also when the connection opens again, stays quiet or ends.
+    private mutating func noteSeen(_ ix: [String: Conn].Index, at: Int64) {
+        connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, at)
+        let row = connections.values[ix].facts
+        guard configuration.maxDestinations > 0, row.hostKey != Self.none else { return }
+        destinations.noteSeen(DestinationTable.Key(process: row.processKey, host: row.hostKey), at: at)
     }
 
     private mutating func closeConnection(_ e: TrafficEvent) -> RejectReason? {
@@ -338,7 +346,7 @@ struct UserTrafficHistory: Sendable {
         if connections.values[ix].closedAt < 0 {
             let t = max(e.at, connections.values[ix].lastSeen)
             connections.values[ix].closedAt = t
-            connections.values[ix].lastSeen = t
+            noteSeen(ix, at: t)
         }
         return nil
     }
