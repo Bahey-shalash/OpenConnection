@@ -55,8 +55,8 @@ struct DNSLogTable: View {
 
     @TableColumnBuilder<DNSLogRow, KeyPathComparator<DNSLogRow>> private var columns: some TableColumnContent<DNSLogRow, KeyPathComparator<DNSLogRow>> {
         TableColumn("Time", value: \.time) { r in
-            Text(r.time.formatted(.dateTime.hour().minute().second())).monospacedDigit()
-        }.width(64)
+            Text(verbatim: Self.timeText(r.time)).monospacedDigit().lineLimit(1).help(Text(verbatim: r.time.formatted(date: .abbreviated, time: .standard)))
+        }.width(min: 64, ideal: 64, max: 150)
         TableColumn("Site", value: \.name) { r in
             let e = r.entry
             Text(verbatim: e.name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: "\(e.name) (\(e.queryType))"))
@@ -127,6 +127,11 @@ struct DNSLogTable: View {
     private func showNewest() {
         dns.showNew()
         scrollToNewest += 1
+    }
+    /// The log goes back further than today when the page was open before, and then the day matters more than the second.
+    static func timeText(_ time: Date) -> String {
+        guard Calendar.current.isDateInToday(time) else { return time.formatted(date: .numeric, time: .shortened) }
+        return time.formatted(.dateTime.hour().minute().second())
     }
     /// "Blocked by Analytics SDKs (*.google-analytics.com)": the list and rule, by name where they still exist.
     static func blockedText(_ e: DNSLogEntry, in repository: RuleRepository) -> String? {

@@ -230,4 +230,12 @@ struct DNSSuccessPercentTests {
         #expect(card(3, of: 4).successPercent == 75)
         #expect(card(0, of: 0).successPercent == nil)
     }
+
+    @Test("a lookup of today is listed with its time, and one of another day names the day")
+    func anOlderLookupNamesItsDay() throws {
+        let now = Date()
+        let days = try (0...2).map { try #require(Calendar.current.date(byAdding: .day, value: -$0, to: now)) }
+        #expect(DNSLogTable.timeText(now) == now.formatted(.dateTime.hour().minute().second()))
+        #expect(Set(days.map { DNSLogTable.timeText($0) }).count == 3, "the same time on three days")
+    }
 }
