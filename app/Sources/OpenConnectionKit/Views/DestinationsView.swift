@@ -141,12 +141,7 @@ struct DestinationsView: View {
             // The columns whose text has a known length take what it needs and no more, so that the rest goes to the names. Each `ideal`
             // is in `HistoryColumns` too: a table does not make its columns narrower than that when it opens.
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18).customizationID("verdict")
-            TableColumn("App", value: \.program) { row in
-                HStack(spacing: 6) {
-                    AppIcon(path: row.record.processPath, size: 18)
-                    Text(verbatim: row.program).lineLimit(1)
-                }.help(row.record.processPath)
-            }.width(min: 80, ideal: 86).customizationID("app")
+            TableColumn("App", value: \.program) { row in app(row) }.width(min: 80, ideal: 86).customizationID("app")
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
                 min: 100, ideal: 108
             ).customizationID("site")
@@ -177,6 +172,12 @@ struct DestinationsView: View {
         } rows: {
             draggable(rows)
         }
+    }
+    private func app(_ row: DestinationRow) -> some View {
+        HStack(spacing: 6) {
+            AppIcon(path: row.record.processPath, size: 18)
+            Text(verbatim: row.program).lineLimit(1)
+        }.help(row.record.processPath)
     }
     private func location(_ row: DestinationRow) -> some View {
         Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).help(
