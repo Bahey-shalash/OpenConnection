@@ -118,6 +118,38 @@ extension ConfigurationMirrorTests {
         await sendNames(store, clock)
         #expect(try await SettingsEnvelope.decode(backend.settingsData).groups[list]?.name == "Ads")
     }
+    @Test("the line that the service did not answer goes when it answers again", arguments: [true, false])
+    func theLineAboutALostAnswerGoes(pollIsLost: Bool) async {
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        let store = makeStore(ManualClock())
+        await store.attach(backend)
+        await backend.setRule(domainRule(.deny, "elsewhere.example.com", id: "elsewhere"))
+        if pollIsLost { await backend.losePolls(1) } else { await backend.failReads(1) }
+        await store.poll()
+        #expect(store.syncMessage != nil && store.rules.isEmpty)
+        await store.poll()
+        #expect(store.syncMessage == nil && store.rules.map(\.id) == ["elsewhere"])
+    }
+
+    @Test("a refused change is still told about after an answer was lost")
+    func aRefusedChangeIsStillToldAboutAfterALostAnswer() async {
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        let store = makeStore(ManualClock())
+        await store.attach(backend)
+        await backend.setRefuse(.storageFailure)
+        store.mirror.requestActiveProfile("work")
+        await store.flushRemote()
+        let problem = store.syncMessage
+        await backend.losePolls(2)
+        await store.poll()
+        await store.poll()
+        #expect(problem != nil && store.syncMessage != problem)
+        await store.poll()
+        #expect(store.syncMessage == problem)
+    }
+
     /// One poll, and the save it starts. Says whether there was one.
     @discardableResult private func sendNames(_ store: RuleStore, _ clock: ManualClock) async -> Bool {
         await store.poll()

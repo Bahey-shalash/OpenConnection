@@ -244,8 +244,14 @@ actor FakeBackend: ConfigurationBackend {
         revision += 1
     }
     func setUsage(_ u: [RuleUsageEntry]) { usage = u }
+    private var pollsToLose = 0
+    func losePolls(_ count: Int) { pollsToLose = count }
     func revisions() async throws -> ConfigurationRevisions {
-        ConfigurationRevisions(revision: revision, settingsRevision: settingsRevision, repairs: repairs)
+        if pollsToLose > 0 {
+            pollsToLose -= 1
+            throw AgentClientError.timedOut
+        }
+        return ConfigurationRevisions(revision: revision, settingsRevision: settingsRevision, repairs: repairs)
     }
     func setRepairs(_ found: StorageRepairs?) { repairs = found }
     func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot {

@@ -24,6 +24,8 @@ import PolicyWire
     public internal(set) var lastChangeFailed = false
     /// Latest sync problem or notice from the service. Cleared by the next successful exchange.
     public internal(set) var syncMessage: String?
+    /// What a question without an answer made the page say, and what stood there before.
+    @ObservationIgnored private var lostAnswer: (said: String, before: String?)?
     /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
     public internal(set) var partialBlocklists: [String: Int] = [:]
     private(set) var pausedLists: Set<String> = []
@@ -266,6 +268,7 @@ import PolicyWire
             let snap = try await read(backend)
             // Disconnected meanwhile: the app's own rules are back, and those of the service do not belong over them.
             guard mine == connectionNumber else { return }
+            forgetLostAnswer()
             // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
             guard snap.revision >= knownRevision else { return }
             // An edit made while we waited is not in this answer, and applying it would take the edit off the screen. Sending the edit
@@ -274,7 +277,7 @@ import PolicyWire
             applyConfiguration(snap)
         } catch {
             guard mine == connectionNumber else { return }
-            syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error))
+            noteLostAnswer(tr("The rules in the background service could not be read again. (%@)", errorText(error)))
         }
     }
     /// The service saved our settings and reported its revisions. Settings do not move the rules' revision, so another one means that the rules
@@ -443,13 +446,22 @@ import PolicyWire
             let revs = try await backend.revisions()
             guard isRemote else { return }
             status.repairs = revs.repairs
-            if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() }
+            if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() } else { forgetLostAnswer() }
             if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
             settingsSync.sendWaitingNotes()
             if pollCounter % 3 == 1 || pushActive {
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()
             }
-        } catch { if isRemote { syncMessage = errorText(error) } }
+        } catch { if isRemote { noteLostAnswer(errorText(error)) } }
+    }
+    private func noteLostAnswer(_ problem: String) {
+        lostAnswer = (problem, syncMessage == lostAnswer?.said ? lostAnswer?.before : syncMessage)
+        syncMessage = problem
+    }
+    /// The service answers again. What the page said before, such as a change that was refused, still holds.
+    private func forgetLostAnswer() {
+        if let lostAnswer, syncMessage == lostAnswer.said { syncMessage = lostAnswer.before }
+        lostAnswer = nil
     }
 }
