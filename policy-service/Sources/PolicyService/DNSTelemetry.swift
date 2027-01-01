@@ -38,7 +38,7 @@ public final class AuditDNSProcessResolver: DNSProcessResolving, Sendable {
     public func resolve(_ token: Data) -> DNSProcessInfo? {
         guard token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
         let now = clock.now()
-        if let hit = cache.withLock({ $0[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.info }
+        if let hit = cache.withLock({ $0[token] }), (0..<lifetime).contains(now.timeIntervalSince(hit.at)) { return hit.info }
         let info = (try? AuditProcessIdentity.inspectToken(token)).map { subject in
             // The entry comes up to two seconds after the lookup. A program that has ended since is known by the path it had when the name was
             // asked about, and its token still says whose it was.

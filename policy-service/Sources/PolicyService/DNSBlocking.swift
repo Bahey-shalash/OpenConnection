@@ -40,7 +40,7 @@ public final class TrustedDNSQueryIdentityResolver: DNSQueryIdentityResolving, S
     public func identity(forAuditToken token: Data) -> DNSQueryIdentity? {
         guard token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
         let now = clock.now()
-        if let hit = cache.withLock({ $0[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.identity }
+        if let hit = cache.withLock({ $0[token] }), (0..<lifetime).contains(now.timeIntervalSince(hit.at)) { return hit.identity }
         // Only the process facts are used; the destination is a placeholder the resolver needs to build a flow.
         let resolved = try? resolver.resolve(
             AuditFlowInput(id: "dns-query", sourceAppAuditToken: token, direction: .outgoing, transport: .udp, remoteAddress: "127.0.0.1", timestamp: now))
