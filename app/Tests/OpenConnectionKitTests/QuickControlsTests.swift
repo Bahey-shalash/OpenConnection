@@ -19,6 +19,36 @@ import Testing
         #expect(!model.controls.blockAllTraffic, "the setting and the switch are one state")
     }
 
+    /// Below the strip "your rules are not applied" the Blocking page said that every site on the lists is blocked.
+    @Test("the lists are said to block only while something blocks")
+    func listsApplyOnlyWhileSomethingBlocks() async {
+        let graph = AppGraph.testing()
+        let controls = graph.controls
+        controls.filterRuns = { true }
+        #expect(controls.protection == .noService && !controls.listsApply)
+        controls.operationMode = .silentDeny
+        #expect(controls.isHeldClosed && controls.listsApply, "the filter keeps everything blocked by itself")
+        controls.operationMode = .interactive
+
+        let backend = FakeBackend()
+        func say(filter: Bool, proxy: Bool) async {
+            await backend.setVerification(
+                FilterVerificationStatus(
+                    enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: filter, dnsProxyConnected: proxy))
+            await graph.store.mirror.refreshStatus()
+        }
+        await graph.store.attach(backend)
+        await say(filter: true, proxy: true)
+        #expect(controls.listsApply)
+        await say(filter: true, proxy: false)
+        #expect(controls.listsApply, "the filter still checks; the page says that some sites get through")
+        await say(filter: false, proxy: true)
+        #expect(!controls.listsApply)
+        await say(filter: true, proxy: true)
+        controls.filterEnabled = false
+        #expect(!controls.listsApply)
+    }
+
     @Test("a filter that keeps blocking without its service says so and can be switched off")
     func aFilterThatKeepsBlockingCanBeSwitchedOff() async {
         let model = AppGraph.testing()

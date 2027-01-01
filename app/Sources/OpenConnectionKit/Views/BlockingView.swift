@@ -70,8 +70,12 @@ struct BlockingView: View {
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: headline).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    verbatim: controls.listsApply
+                        ? tr("Ads, trackers and sites on these lists are blocked for every app on this Mac.")
+                        : tr("These lists block nothing now, because connections are not checked.")
+                )
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if on, !proxyRuns {

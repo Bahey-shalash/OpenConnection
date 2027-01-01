@@ -2227,6 +2227,17 @@
         }
       }
     },
+    "These lists block nothing now, because connections are not checked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Listen blockieren gerade nichts, weil Verbindungen nicht geprüft werden."
+          }
+        }
+      }
+    },
     "A rule for any app was not applied to this one.": {
       "extractionState": "manual",
       "localizations": {

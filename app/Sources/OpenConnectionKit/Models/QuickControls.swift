@@ -126,6 +126,8 @@ import PolicyCore
     public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
     /// Nothing new gets through: "Block Everything" is enforced, or the filter keeps it so without the service. Every mark of the state shows it.
     var showsBlocked: Bool { everythingBlocked || isHeldClosed }
+    /// What the lists name is blocked now. Not with protection off or its parts away, when nothing is; a start takes only a moment.
+    var listsApply: Bool { protection.isFiltering || protection == .starting || showsBlocked }
     public var operationMode: OperationMode {
         get { store.mode }
         set {
