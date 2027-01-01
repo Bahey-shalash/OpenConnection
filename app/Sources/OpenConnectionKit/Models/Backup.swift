@@ -84,10 +84,10 @@ public struct LoadedRules: Equatable, Sendable {
     public var mayGoBack: Bool { beforeRestore != nil }
     /// The restore that was made has been taken back.
     public private(set) var wentBack = false
-    private var afterLoad: Contents?
-    private var copied: Contents?
+    private var afterLoad: BackupContents?
+    private var copied: BackupContents?
     /// The load that "Go Back" took back, until the service has answered.
-    private var takenBack: (loaded: LoadedRules?, beforeLoad: Data, afterLoad: Contents?)?
+    private var takenBack: (loaded: LoadedRules?, beforeLoad: Data, afterLoad: BackupContents?)?
     /// Set when "Go Back" would lose changes made since the load: where the copy of them is. Cleared by the answer.
     public private(set) var goBackCopyPath: String?
     private let store: RuleStore
@@ -147,45 +147,7 @@ public struct LoadedRules: Equatable, Sendable {
 
     // MARK: rules and settings
 
-    /// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
-    private struct Contents: Equatable {
-        let rules: RuleList
-        let groups: [RuleGroup]
-        /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
-        let choices: Data?
-        let profiles: [Profile]
-        let ruleMetadata: [String: RuleMetadata]
-        let groupMetadata: [String: GroupMetadata]
-        let activeProfileID: String?
-        let settings: AppSettings
-
-        init(_ state: PersistedState) {
-            var rest = state.configuration.policy
-            rules = rest.rules
-            groups = rest.groups ?? []
-            rest.rules = []
-            rest.groups = nil
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            choices = try? encoder.encode(rest)
-            profiles = state.configuration.profiles
-            ruleMetadata = state.ruleMetadata.mapValues {
-                var metadata = $0
-                metadata.useCount = 0
-                metadata.lastUsedAt = nil
-                return metadata
-            }
-            groupMetadata = state.groupMetadata.mapValues {
-                var metadata = $0
-                metadata.lastChecked = nil
-                metadata.lastError = nil
-                return metadata
-            }
-            activeProfileID = state.activeProfileID
-            settings = state.settings
-        }
-    }
-    private var contents: Contents { Contents(store.repository.snapshot()) }
+    private var contents: BackupContents { BackupContents(store.repository.snapshot()) }
 
     /// Keeps a copy of rules and settings as they are now.
     private func keepCopy() throws -> URL {
@@ -412,5 +374,44 @@ public struct LoadedRules: Equatable, Sendable {
             wentBack = true
             outcome = BackupOutcome(success: true, message: tr("The configuration from before the restore is back."), copyPath: copy)
         } catch { self.error = errorText(error) }
+    }
+}
+
+/// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
+private struct BackupContents: Equatable {
+    let rules: RuleList
+    let groups: [RuleGroup]
+    /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
+    let choices: Data?
+    let profiles: [Profile]
+    let ruleMetadata: [String: RuleMetadata]
+    let groupMetadata: [String: GroupMetadata]
+    let activeProfileID: String?
+    let settings: AppSettings
+
+    init(_ state: PersistedState) {
+        var rest = state.configuration.policy
+        rules = rest.rules
+        groups = rest.groups ?? []
+        rest.rules = []
+        rest.groups = nil
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        choices = try? encoder.encode(rest)
+        profiles = state.configuration.profiles
+        ruleMetadata = state.ruleMetadata.mapValues {
+            var metadata = $0
+            metadata.useCount = 0
+            metadata.lastUsedAt = nil
+            return metadata
+        }
+        groupMetadata = state.groupMetadata.mapValues {
+            var metadata = $0
+            metadata.lastChecked = nil
+            metadata.lastError = nil
+            return metadata
+        }
+        activeProfileID = state.activeProfileID
+        settings = state.settings
     }
 }
