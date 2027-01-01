@@ -17,6 +17,8 @@ public enum AppName {
     /// "Safari" for `/Applications/Safari.app/Contents/MacOS/Safari`, "Maps and Places" for a part of macOS that people know by what it
     /// does, and the file's own name for any other program outside an app.
     public static func of(_ path: String) -> String {
+        // Some of them are apps to the file system, and had their file's name beside the plain one the other lists used.
+        if let plain = plainName(path) { return plain }
         guard let end = path.range(of: ".app/") else {
             let name = ofProcess(path)
             return name.hasSuffix(".app") ? String(name.dropLast(4)) : name

@@ -42,6 +42,13 @@ struct AppNameTests {
     @Test("a program macOS cannot identify is called unknown, with its process number")
     func anUnidentifiedProgramIsCalledUnknown() { #expect(AppName.of("\(ProcessIdentity.unknownProgramPrefix)601-1") == "Unknown program (601-1)") }
 
+    @Test("a part of macOS that comes as an app of its own has the same plain name everywhere")
+    func aPartOfMacOSShapedLikeAnAppHasItsPlainName() {
+        let ids = "/System/Library/PrivateFrameworks/IDS.framework/identityservicesd.app/Contents/MacOS/identityservicesd"
+        #expect(AppName.of(ids) == "iMessage and FaceTime")
+        #expect(AppName.of(ids) == AppName.ofProcess(ids))
+    }
+
     @Test("a program is an app, a part of macOS or a command line tool")
     func programIsAnAppAPartOfMacOSOrACommandLineTool() {
         #expect(AppName.kind("/Applications/Safari.app/Contents/MacOS/Safari") == .app)

@@ -62,7 +62,8 @@ struct AppIcon: View {
     var size: CGFloat = 28
     var body: some View {
         Group {
-            if AppName.isApp(path), let icon = IconCache.icon(forExecutable: path) {
+            // A part of macOS with a plain name has no icon of its own: Apple's mark says more than the empty one.
+            if AppName.isApp(path), AppName.fileBehindPlainName(path) == nil, let icon = IconCache.icon(forExecutable: path) {
                 Image(nsImage: icon).resizable().interpolation(.high)
             } else {
                 Image(systemName: AppName.kind(path) == .partOfMacOS ? "apple.logo" : AppName.kind(path) == .tool ? "terminal.fill" : "app.fill")
