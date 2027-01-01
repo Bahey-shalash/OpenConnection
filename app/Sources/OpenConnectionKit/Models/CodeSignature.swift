@@ -20,6 +20,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
 
     public var signerDescription: String {
         if platformBinary { return tr("Apple (part of macOS)") }
+        if appleSigned { return tr("Apple") }
         if let signer { return Self.maker(signer) }
         return adHoc ? tr("No known maker") : tr("Not signed")
     }
@@ -27,6 +28,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
     /// The same as a line under the name of an app that asks to connect.
     var makerSentence: String {
         if platformBinary { return tr("By Apple, part of macOS") }
+        if appleSigned { return tr("By %@", "Apple") }
         guard let signer else { return tr("Nobody vouches for this app: it is not signed by a known maker") }
         let maker = Self.maker(signer)
         return signer.contains(": ") ? tr("By %@", maker) : maker
