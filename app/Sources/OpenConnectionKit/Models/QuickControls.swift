@@ -75,8 +75,12 @@ import PolicyCore
     @ObservationIgnored var isSetUp: () -> Bool = { true }
     /// What is wrong with the protection, or what it does.
     public var protectionDetail: String {
-        isHeldClosed ? tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") : protection.detail
+        if isHeldClosed { return tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") }
+        let now = protection
+        return [now.detail, now == .namesUnchecked ? whyProxyIsOff() : nil].compactMap(\.self).joined(separator: " ")
     }
+    /// Why the DNS proxy is off, where that is known: another app's can have taken its place. Set by the graph.
+    @ObservationIgnored var whyProxyIsOff: () -> String? = { nil }
     /// macOS lists the filter as switched on. Set by the graph.
     @ObservationIgnored var filterRuns: () -> Bool = { false }
     /// Switches the filter off at macOS. Set by the graph.

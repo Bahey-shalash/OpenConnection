@@ -51,7 +51,7 @@ struct ProtectionMenuItems: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        if controls.protection.isBroken {
+        if controls.protection.needsRepair {
             Button(controls.protection.repairTitle) {
                 navigator.activator()
                 navigator.open(.status())

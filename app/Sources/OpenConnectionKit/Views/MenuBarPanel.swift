@@ -133,7 +133,7 @@ public struct MenuBarContent: View {
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).help("Turn all checking on or off").disabled(!controls.canSwitch)
                     .frame(height: 34)
             }
-            if controls.protection.isBroken {
+            if controls.protection.needsRepair {
                 repairs.padding(.top, Theme.Spacing.pt8).padding(.leading, Self.markWidth + Self.markGap).transition(.card)
             }
             PauseChoice()

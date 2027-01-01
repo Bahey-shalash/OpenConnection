@@ -27,6 +27,7 @@ import Testing
         #expect(state(reported(filter: true, proxy: false)) == .namesUnchecked)
         #expect(state(reported(filter: true, proxy: false), needsDNSProxy: false) == .protected)
         #expect(ProtectionState.allCases.filter(\.isBroken) == [.notSetUp, .noService, .filterMissing])
+        #expect(ProtectionState.allCases.filter(\.needsRepair) == [.notSetUp, .noService, .filterMissing, .namesUnchecked], "no fault without a way out")
         #expect(ProtectionState.allCases.filter(\.isAlarm) == [.noService, .filterMissing], "a Mac that was never set up has no fault")
         #expect(ProtectionState.allCases.filter(\.isFiltering) == [.namesUnchecked, .protected], "off and broken let everything through")
     }

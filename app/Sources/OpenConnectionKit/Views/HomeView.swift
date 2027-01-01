@@ -315,7 +315,9 @@ struct ProtectionCard: View {
                 .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
                 if controls.isHeldClosed { LetEverythingThroughButton().controlSize(.large) }
-                if controls.protection.isBroken { Button(controls.protection.repairTitle, action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
+                if controls.protection.needsRepair {
+                    Button(controls.protection.repairTitle, action: repair).buttonStyle(.borderedProminent).controlSize(.large)
+                }
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).controlSize(.large)
                     .help("Turn all checking on or off").disabled(!controls.canSwitch)
             }

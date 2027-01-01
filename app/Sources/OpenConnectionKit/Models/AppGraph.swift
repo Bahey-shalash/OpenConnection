@@ -213,6 +213,9 @@ public struct AppPorts {
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.isSetUp = { [activation] in activation.isSetUp }
         activation.onSetUp = { [controls] in controls.beginStart() }
+        controls.whyProxyIsOff = { [activation] in
+            if case .unavailable(let reason) = activation.state(.dnsProxy) { reason } else { nil }
+        }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
         activation.onRefusal = { [controls, history] in
             controls.notice = $0

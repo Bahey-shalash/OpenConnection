@@ -41,6 +41,8 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     public var isBroken: Bool { isAlarm || self == .notSetUp }
     /// Something that was set up does not work. That is said in red.
     public var isAlarm: Bool { self == .noService || self == .filterMissing }
+    /// A part is missing, so there is something to put right. Said together with the button that leads there.
+    var needsRepair: Bool { isBroken || self == .namesUnchecked }
     /// The button that leads to the parts, where they are turned on or started again.
     var repairTitle: String { self == .notSetUp ? tr("Set Up…") : tr("Fix It…") }
 

@@ -50,6 +50,10 @@ extension AppGraphTests {
         await say(proxyConnected: false)
         #expect(!graph.activation.allRun(protection: graph.controls.protection), "before macOS was asked too")
         await until("macOS is asked") { graph.activation.state(.dnsProxy) == .turnedOff }
+        #expect(graph.home.explanation == ProtectionState.namesUnchecked.detail)
+        parts.proxy = .unavailable("Another app's has taken its place.")
+        await graph.activation.refreshFromSystem()
+        #expect(graph.home.explanation == ProtectionState.namesUnchecked.detail + " Another app's has taken its place.")
 
         parts.proxy = .active
         await say(proxyConnected: true)
