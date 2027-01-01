@@ -194,10 +194,15 @@ extension TrafficLocation {
         }
     }
     static func statusText(_ s: TrafficGeoSummary) -> String {
-        var text = tr("%lld connections", count: s.totalConnections)
-        if !s.databaseAvailable { text += ". " + tr("The service has no location database, so only the local network can be told apart.") }
-        if s.truncated { text += ". " + tr("Only the most recent connections were examined.") }
-        return text
+        let text = tr("%lld connections", count: s.totalConnections)
+        var notes: [String] = []
+        if !s.databaseAvailable { notes.append(tr("The service has no location database, so only the local network can be told apart.")) }
+        if s.truncated { notes.append(tr("Only the most recent connections were examined.")) }
+        // The places come by traffic and up to a limit: the last ones are those where everything was blocked.
+        if s.groups.reduce(0, { $0 + $1.connections }) < s.totalConnections {
+            notes.append(tr("Only the %lld places with the most traffic are shown.", s.groups.count))
+        }
+        return notes.isEmpty ? text : text + ". " + notes.joined(separator: " ")
     }
 }
 

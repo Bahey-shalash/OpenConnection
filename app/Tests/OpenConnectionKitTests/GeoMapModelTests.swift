@@ -146,6 +146,25 @@ import Testing
         #expect(!geo.hasSelection)
     }
 
+    /// The line counted every connection, and the places beside it added up to fewer: those where all was blocked were left out first.
+    @Test("the line under the map says when it does not show every place")
+    func leftOutPlacesAreToldOf() async throws {
+        let source = FakeTraffic()
+        let groups = [GeoMapFakes.group("a", country: "DE", connections: 5, bytesIn: 9), GeoMapFakes.group("b", country: "FR", connections: 2)]
+        source.geo = try GeoMapFakes.summary(groups, connections: 300)
+        let geo = GeoMapModel()
+        geo.source = source
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(geo.caption == "300 connections. Only the 2 places with the most traffic are shown.")
+        source.geo = try GeoMapFakes.summary(groups, truncated: true, connections: 300)
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(
+            geo.caption == "300 connections. Only the most recent connections were examined. Only the 2 places with the most traffic are shown.")
+        source.geo = try GeoMapFakes.summary(groups, connections: 7)
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(geo.caption == "7 connections", "every place is on the map")
+    }
+
     @Test("a missing database and a failure are explained, and the attribution is always available")
     func noDatabaseAndFailuresAreExplainedAndTheAttributionIsAlwaysAvailable() async throws {
         let source = FakeTraffic()
