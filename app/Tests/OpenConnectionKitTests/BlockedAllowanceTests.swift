@@ -76,6 +76,19 @@ import Testing
         #expect(rule.deadline == nil)
     }
 
+    @Test("an exception of another list does not make a row say that it is allowed")
+    func exceptionOfAnotherListIsNoAnswer() throws {
+        let repository = store.repository
+        var c = blocked()
+        c.ruleID = try repository.blockSite("tracker.example.net").id
+        try repository.importBlocklist(Data("tracker.example.net\n".utf8), name: "Another")
+        let other = try #require(repository.blocklists.first { $0.id != repository.ownBlocklist?.id }?.id)
+        try repository.allowSite("tracker.example.net", lists: [other])
+        #expect(verdicts.standing(of: c) == .blocked(listed: true))
+        try repository.allowSite("tracker.example.net")
+        guard case .allowed(.some) = verdicts.standing(of: c) else { return #expect(Bool(false), "every list leaves it out") }
+    }
+
     @Test("a rule made from a blocked row does not say it was made in the menu bar or on the map")
     func noteClaimsNoPlace() {
         verdicts.allowBlocked(blocked(), duration: .permanent)

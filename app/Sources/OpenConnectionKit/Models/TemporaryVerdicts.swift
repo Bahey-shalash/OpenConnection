@@ -95,8 +95,11 @@ public enum BlockedStanding: Equatable, Sendable {
         let repository = store.repository
         if listed {
             guard let host = c.host?.lowercased() else { return nil }
+            // Another list may leave the site out while the one that stopped it does not.
+            let list = c.ruleID.flatMap { repository.rule($0)?.groupID }
             let sites = repository.allowedSites.filter { site in
                 site.profiles == nil && (site.name == host || site.includesSubdomains && host.hasSuffix("." + site.name))
+                    && (list.map(site.lists.contains) ?? true)
             }
             guard !sites.isEmpty else { return nil }
             return Allowance(ruleIDs: [], sites: sites, deadline: sites.contains { $0.expiresAt == nil } ? nil : sites.compactMap(\.expiresAt).max())
