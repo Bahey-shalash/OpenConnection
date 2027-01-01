@@ -42,6 +42,28 @@ extension ConfigurationMirrorTests {
         #expect(model.store.rules.map(\.id) == ["local"])
     }
 
+    @Test("a profile or a choice for new apps made while the service is away is refused, and the page shows what holds")
+    func profileChosenWhileTheServiceIsAwayIsRefused() async throws {
+        let backend = FakeBackend(rules: [])
+        await backend.setPush(false)
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        await graph.store.attach(backend)
+        try graph.store.addProfile(Profile(id: "travel", name: "Travel"))
+        await graph.store.flushRemote()
+        let mode = graph.controls.operationMode
+        graph.store.mirror.suspendRemote()
+        graph.controls.activateProfile("travel")
+        #expect(graph.store.activeProfileID == nil)
+        #expect(graph.controls.notice == RuleRepository.serviceAwayMessage)
+        graph.controls.notice = nil
+        graph.controls.operationMode = mode == .silentDeny ? .silentAllow : .silentDeny
+        #expect(graph.controls.operationMode == mode)
+        #expect(graph.controls.notice == RuleRepository.serviceAwayMessage)
+        await graph.store.attach(backend)
+        graph.controls.activateProfile("travel")
+        #expect(graph.store.activeProfileID == "travel" && graph.controls.notice == nil)
+    }
+
     /// Without a retry (a failed first connection or an explicit disconnect) the store goes back to the local file at once.
     @Test("a lost service without a retry returns to the local configuration")
     func lostServiceWithoutARetryReturnsToTheLocalConfiguration() async throws {

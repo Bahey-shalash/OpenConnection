@@ -114,8 +114,10 @@ import PolicyWire
     // MARK: guarded mutation
     func guardEditing() throws {
         if settingsStore.editingLocked { throw StoreError.locked }
-        if link?.serviceAway == true { throw StoreError.invalid(Self.serviceAwayMessage) }
+        try guardService()
     }
+    /// What is chosen while the service is away never reaches it, and the next connection puts the old state back.
+    func guardService() throws { if link?.serviceAway == true { throw StoreError.invalid(Self.serviceAwayMessage) } }
     static var serviceAwayMessage: String { tr("The background service is not reachable, so rules cannot be changed until it reconnects.") }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
         var candidate = candidate

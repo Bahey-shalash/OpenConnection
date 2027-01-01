@@ -69,6 +69,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// What happens to a new app from now on. While a profile is on it is the profile's to say, so the choice belongs to the profile.
     func setModeInForce(_ mode: OperationMode) throws {
+        try store.repository.guardService()
         if let active { try setMode(mode, for: active.id) } else { store.mode = mode }
     }
     /// `current` is the network this Mac is in when the person links it from there: an older entry of the profile that may mean it
@@ -87,6 +88,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// nil deactivates. The profile's operation mode takes effect while it is active.
     public func activate(_ id: String?) throws {
         guard store.settings.security.allowProfileSwitching else { throw ProfileError.switchingNotAllowed }
+        // The service switches. While it is away the page would name a profile that is not on.
+        try store.repository.guardService()
         if let id {
             guard let p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
             store.activeProfileID = id
