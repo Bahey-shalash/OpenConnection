@@ -35,6 +35,7 @@ import PolicyCore
     }
     func approve(_ ids: Set<String>) {
         let new = ids.filter { !repository.metadata(for: $0).approved }
+        guard !new.isEmpty else { return }
         repository.approve(ruleIDs: Array(new))
         history.say(tr("%lld rules approved", count: new.count))
     }

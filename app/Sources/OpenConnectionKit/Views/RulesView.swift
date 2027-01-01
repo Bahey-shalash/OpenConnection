@@ -134,7 +134,7 @@ struct RulesContentView: View {
                     actions.approve(selection)
                 } label: {
                     Label("Approve", systemImage: "checkmark.seal")
-                }.disabled(selection.isEmpty).help("Approve selected rules")
+                }.disabled(!screen.hasUnapproved(selection)).help("Approve selected rules")
             }
             Button(role: .destructive) {
                 actions.delete(selection)

@@ -103,6 +103,17 @@ import Testing
         #expect(screen.selection(expired, list: screen.list(expired)) == ["t"])
     }
 
+    @Test("a rule that is approved already is not said to be approved again")
+    func nothingIsApprovedTwice() {
+        repository.markUnapprovedWhenSeen("a")
+        actions(.unapproved).approve(["a"])
+        #expect(graph.history.said?.text == tr("%lld rules approved", count: 1))
+        graph.history.hush()
+        #expect(!screen.hasUnapproved(["a"]), "the button is off")
+        actions(.unapproved).approve(["a"])
+        #expect(graph.history.said == nil)
+    }
+
     @Test("a new rule is selected and scrolled to, and a filter that hides it is cleared")
     func newRuleIsRevealed() {
         #expect(screen.reveal("b", in: .all) == .shown)
