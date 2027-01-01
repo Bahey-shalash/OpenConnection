@@ -91,7 +91,9 @@ extension TrafficStatsHub {
             filter.process = query.process
             filter.outcome = query.outcome
             let pairs = store.destinations(matching: try TrafficQueryMapping.filter(filter, now: nowSeconds), limit: limit, scope: scope)
-            builder.add(pairs.map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) })
+            builder.add(
+                pairs.map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) }
+                    .map { TrafficQueryMapping.share(of: $0, with: query.outcome) })
             examined = pairs.count
         } else {
             var filter = TrafficConnectionsQuery()

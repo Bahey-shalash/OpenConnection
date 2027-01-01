@@ -91,6 +91,21 @@ extension TrafficStatsHubTests {
         }
     }
 
+    @Test("a long map of one outcome counts only the connections that had it")
+    func aLongMapOfOneOutcomeCountsOnlyItsConnections() async throws {
+        let r = try await rig()
+        r.hub.decisionMade(decision("f", process: curl, host: "a.example", address: "198.51.100.2", action: .deny, at: now0))
+        await r.hub.drain()
+        let window = TrafficWindow.maximumSeconds
+        let denied = try await summary(r, window: window) { $0.outcome = .denied }
+        #expect(denied.groups.reduce(0) { $0 + $1.allowed } == 0)
+        #expect(denied.groups.reduce(0) { $0 + $1.connections } == 2 && denied.totalConnections == 2)
+        #expect(denied.groups.reduce(0) { $0 + $1.bytesIn } == 0, "a refused connection moved nothing")
+        let allowed = try await summary(r, window: window) { $0.outcome = .allowed }
+        #expect(allowed.groups.reduce(0) { $0 + $1.denied } == 0)
+        #expect(allowed.totalConnections == 4)
+    }
+
     @Test("the window of a map is up to a thousand years")
     func theWindowOfAMapIsUpToAThousandYears() async throws {
         let r = try await rig()

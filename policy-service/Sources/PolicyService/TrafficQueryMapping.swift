@@ -111,6 +111,18 @@ enum TrafficQueryMapping {
             location: location)
     }
 
+    /// A pair matches an outcome when one of its connections had it. Only that many of them belong to a count of that outcome, and a
+    /// refused connection moved no bytes.
+    static func share(of pair: TrafficDestinationRow, with outcome: TrafficOutcome?) -> TrafficDestinationRow {
+        var share = pair
+        if outcome == .allowed {
+            (share.connections, share.denied) = (pair.allowed, 0)
+        } else if outcome == .denied {
+            (share.connections, share.allowed, share.bytesIn, share.bytesOut) = (pair.denied, 0, 0, 0)
+        }
+        return share
+    }
+
     static func row(_ row: ConnectionSummary, location: TrafficLocation?) -> TrafficConnectionRow {
         TrafficConnectionRow(
             connectionID: row.connectionID, process: row.codeIdentity, host: row.host, domain: row.domain, remoteAddress: row.remoteAddress,
