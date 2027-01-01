@@ -324,13 +324,17 @@ enum LogCommands {
             ctx.raw(Format.table([header, "CONNECTIONS", "ACTIVE", "ALLOWED", "DENIED", "IN", "OUT", "LAST SEEN"], rows))
         }
         ctx.out("\(Format.count(summary.totalConnections, "connection")) in the last \(Format.count(summary.windowSeconds, "second")).")
+        tellGaps(of: summary, ctx)
+        if let attribution = summary.attribution { ctx.out(attribution) }
+    }
+    /// What the places listed do not cover.
+    private static func tellGaps(of summary: TrafficGeoSummary, _ ctx: CommandContext) {
         if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
         let placed = summary.groups.reduce(0) { $0 + $1.connections }
         if placed < summary.totalConnections {
             ctx.err("note: \(Format.count(summary.totalConnections - placed, "connection")) to more places than are listed (raise --limit)")
         }
         if summary.truncated { ctx.err("More connections matched than the service examines (20,000); the places cover the most recent ones.") }
-        if let attribution = summary.attribution { ctx.out(attribution) }
     }
     /// The service counts the map summary itself and knows a program by its whole path only: the recorded program that holds `text`.
     static func wholePath(_ text: String, window: Int64, _ service: any ServiceAPI) async throws -> String {

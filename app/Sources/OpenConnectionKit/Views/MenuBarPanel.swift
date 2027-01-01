@@ -68,11 +68,12 @@ public struct MenuBarContent: View {
             monitor.recentApps.isWanted = true
             Task { await monitor.refresh() }
         }
-        .onDisappear {
-            if !isUnderItem { navigator.panelCloser = nil }
-            monitor.feed.unwatch()
-            monitor.recentApps.isWanted = false
-        }
+        .onDisappear(perform: leave)
+    }
+    private func leave() {
+        if !isUnderItem { navigator.panelCloser = nil }
+        monitor.feed.unwatch()
+        monitor.recentApps.isWanted = false
     }
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
