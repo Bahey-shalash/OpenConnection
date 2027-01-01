@@ -91,6 +91,27 @@ struct NameConfirmationsTests {
         #expect(names.confirms("www.example", at: "192.0.2.2", now: now.addingTimeInterval(120)), "the address counts from the newer answer on")
     }
 
+    /// The address may belong to another site long before a clock that ran a month ahead has caught up with the answer.
+    @Test("an answer from before the clock was set back counts for a day at most, and a small correction changes nothing")
+    func anAnswerFromTheFutureEnds() {
+        var names = NameConfirmations()
+        var used = NamesInUse()
+        var aliases = ObservedAliases()
+        let user = NamesInUse.User(process: "browser", helper: nil)
+        names.record(chain: ["www.example", "edge.example"], addresses: ["192.0.2.9"], at: now)
+        used.record("www.example", by: user, at: now)
+        aliases.record(["edge.example"], of: "www.example", userID: 501, at: now)
+        for (setBack, counts) in [(5.0, true), (30 * 86_400, false)] {
+            let then = now.addingTimeInterval(-setBack)
+            #expect(names.confirms("www.example", at: "192.0.2.9", now: then) == counts)
+            #expect(names.names(at: "192.0.2.9", now: then).isEmpty != counts)
+            #expect(used.names(by: user, now: then).isEmpty != counts)
+            #expect((aliases.aliases(of: "www.example", userID: 501, now: then) != nil) == counts)
+        }
+        names.record(chain: ["other.example"], addresses: ["192.0.2.10"], at: now.addingTimeInterval(-30 * 86_400))
+        #expect(names.held.places == 1, "what counts no longer is not kept")
+    }
+
     @Test("an answer counts for a day, and a full table gives up its oldest quarter")
     func answersEndAndTheTableIsBounded() {
         var names = NameConfirmations()

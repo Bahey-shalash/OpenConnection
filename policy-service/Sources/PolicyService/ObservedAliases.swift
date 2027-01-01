@@ -5,8 +5,6 @@ import PolicyWire
 /// The names behind a name (CNAME), as the last answer that passed the DNS proxy gave them, for each user. `explain` reads them, because the
 /// service never looks a name up itself. In memory only, and one user's lookups are never told to another.
 struct ObservedAliases {
-    /// As long as the service counts an answer (`NameConfirmations`).
-    static let lifetime = NameConfirmations.lifetime
     static let maximumEntries = 4_096
 
     private struct Key: Hashable { let userID: UInt32, name: String }
@@ -24,7 +22,7 @@ struct ObservedAliases {
     /// nil when no answer with other names was seen: the name has none, or was not looked up lately.
     func aliases(of name: String, userID: UInt32, now: Date) -> [String]? {
         guard let name = HostnameNormalizer.aceName(name, trailingDot: .stripOne), let chain = chains[Key(userID: userID, name: name)],
-            now.timeIntervalSince(chain.seen) < Self.lifetime
+            NameConfirmations.isCurrent(chain.seen, now)
         else { return nil }
         return chain.names
     }

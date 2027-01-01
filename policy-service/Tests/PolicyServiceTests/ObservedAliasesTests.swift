@@ -15,7 +15,7 @@ struct ObservedAliasesTests {
         observed.record([], of: "www.shop.example", userID: 1, at: now)
         #expect(observed.aliases(of: "www.shop.example", userID: 1, now: now) == ["a.example", "b.example"])
         #expect(observed.aliases(of: "www.shop.example", userID: 2, now: now) == nil)
-        #expect(observed.aliases(of: "www.shop.example", userID: 1, now: now.addingTimeInterval(ObservedAliases.lifetime)) == nil)
+        #expect(observed.aliases(of: "www.shop.example", userID: 1, now: now.addingTimeInterval(NameConfirmations.lifetime)) == nil)
     }
 
     @Test("a full table drops the oldest names")

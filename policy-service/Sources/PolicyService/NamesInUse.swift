@@ -33,6 +33,6 @@ struct NamesInUse {
 
     /// The names of the last day, in no order. Whether one leads to an address is for `NameConfirmations` to say.
     func names(by user: User, now: Date) -> [String] {
-        entries[user]?.names.filter { now.timeIntervalSince($0.value) < NameConfirmations.lifetime }.map(\.key) ?? []
+        entries[user]?.names.filter { NameConfirmations.isCurrent($0.value, now) }.map(\.key) ?? []
     }
 }

@@ -64,8 +64,9 @@ struct NameConfirmations {
         var next = (namesByAddress[address] ?? []).compactMap { name in places[Place(name: name, address: address)].map { (name, $0) } }
         for _ in 0...Self.maximumAliases where !next.isEmpty {
             var behind: [(String, Date)] = []
-            for (name, seen) in next where isCurrent(seen, now) && reached.insert(name).inserted {
-                let sources = (sourcesByTarget[name] ?? []).compactMap { source in aliases[source].map { (source, $0.seen) } }.filter { isCurrent($0.1, now) }
+            for (name, seen) in next where Self.isCurrent(seen, now) && reached.insert(name).inserted {
+                let sources = (sourcesByTarget[name] ?? []).compactMap { source in aliases[source].map { (source, $0.seen) } }
+                    .filter { Self.isCurrent($0.1, now) }
                 if sources.isEmpty { found[name] = seen } else { behind += sources }
             }
             next = behind
@@ -77,8 +78,8 @@ struct NameConfirmations {
     func confirms(_ name: String, at address: String, now: Date) -> Bool {
         var name = name
         for _ in 0...Self.maximumAliases {
-            if let seen = places[Place(name: name, address: address)], isCurrent(seen, now) { return true }
-            guard let alias = aliases[name], isCurrent(alias.seen, now) else { return false }
+            if let seen = places[Place(name: name, address: address)], Self.isCurrent(seen, now) { return true }
+            guard let alias = aliases[name], Self.isCurrent(alias.seen, now) else { return false }
             name = alias.target
         }
         return false
@@ -87,13 +88,13 @@ struct NameConfirmations {
     /// Forgets what counts no longer at `now`. The tables are built anew, because a dictionary keeps its room for what it has held.
     private mutating func dropExpired(at now: Date) {
         swept = now
-        let places = self.places.filter { isCurrent($0.value, now) }
+        let places = self.places.filter { Self.isCurrent($0.value, now) }
         if places.count < self.places.count {
             self.places = places
             namesByAddress = [:]
             for place in places.keys { namesByAddress[place.address, default: []].insert(place.name) }
         }
-        let aliases = self.aliases.filter { isCurrent($0.value.seen, now) }
+        let aliases = self.aliases.filter { Self.isCurrent($0.value.seen, now) }
         if aliases.count < self.aliases.count {
             self.aliases = aliases
             sourcesByTarget = [:]
@@ -101,7 +102,9 @@ struct NameConfirmations {
         }
     }
 
-    private func isCurrent(_ seen: Date, _ now: Date) -> Bool { now.timeIntervalSince(seen) < Self.lifetime }
+    /// Whether an answer still counts. One more than a day ahead does not: it was seen before the clock was set back, so nobody
+    /// knows how old it is.
+    static func isCurrent(_ seen: Date, _ now: Date) -> Bool { abs(now.timeIntervalSince(seen)) < lifetime }
 
     /// Makes room for a quarter at once, the oldest first, so a full table is not sorted for every answer.
     /// Returns what went.
