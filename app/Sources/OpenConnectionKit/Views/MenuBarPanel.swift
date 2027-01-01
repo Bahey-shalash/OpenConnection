@@ -215,16 +215,15 @@ public struct MenuBarContent: View {
         }
     }
     private func app(_ row: MonitorRow) -> some View {
-        let path = monitor.records(for: row).first?.processPath
-        let block = path.flatMap(verdicts.block)
+        let block = row.program.flatMap(verdicts.block)
         return PanelAppRow(
             row: row, bits: bits, isBlocked: block != nil, isSelected: selected == "app:" + row.id,
             open: { navigator.open(.apps(row.subtitle)) }
         ) {
             if let block {
                 Button("End Block") { end(block.id) }
-            } else if let path {
-                Button("Block for 5 Minutes") { deny(path, monitor.records(for: row)) }
+            } else if let path = row.program {
+                Button("Block for 5 Minutes") { deny(path, monitor.recentConnections(of: row)) }
             }
         }
         .motion(.standard, value: block?.id)

@@ -209,6 +209,11 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= 300 }
         return Array(MonitorAggregator.sorted(MonitorAggregator.rows(recentConnections, hierarchy: .process), by: .traffic).prefix(limit))
     }
+    /// The connections behind a row of `topApps`. What the Map is narrowed to has no say in the menu bar panel.
+    func recentConnections(of row: MonitorRow) -> [MonitorConnection] {
+        let ids = Set(row.flowIDs)
+        return feed.connections.filter { ids.contains($0.id) }
+    }
     public var totals: (sent: UInt64, received: UInt64, connections: Int, denied: Int) {
         let rs = records
         return (rs.reduce(0) { $0 + $1.sent }, rs.reduce(0) { $0 + $1.received }, rs.count, rs.filter { $0.outcome == .denied }.count)
