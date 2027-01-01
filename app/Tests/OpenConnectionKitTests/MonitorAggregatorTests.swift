@@ -136,3 +136,19 @@ import Testing
         await dns.release()
     }
 }
+
+/// "Show Rules" on a row of the Map searches the rules for the row.
+@MainActor struct MonitorRowRulesSearchTests {
+    @Test("the rules of an app that goes online through a helper are searched by the app, not by the row's words")
+    func aHelperRowSearchesTheRulesByTheApp() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let c = MonitorConnection(id: "1", processPath: "/usr/local/bin/editor", remoteAddress: "203.0.113.1", firstSeen: now, via: "/usr/bin/ssh")
+        let app = try #require(MonitorAggregator.rows([c], hierarchy: .process).first)
+        let helper = try #require(app.children?.first)
+        #expect(helper.title != "editor")
+        #expect(helper.rulesSearch == "editor")
+        #expect(app.rulesSearch == "editor")
+        let site = try #require(MonitorAggregator.rows([c], hierarchy: .domain).first)
+        #expect(site.rulesSearch == site.title)
+    }
+}

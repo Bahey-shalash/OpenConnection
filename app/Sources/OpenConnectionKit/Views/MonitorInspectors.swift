@@ -301,7 +301,7 @@ private struct MonitorRowInspector: View {
                 Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
                 Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
             }.fixedSize()
-            Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link).fixedSize()
+            Button("Show Rules") { navigator.showRules(for: row.rulesSearch) }.buttonStyle(.link).fixedSize()
         }.disabled(settingsStore.editingLocked)
     }
 }

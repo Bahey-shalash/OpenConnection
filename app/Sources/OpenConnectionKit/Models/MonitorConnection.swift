@@ -167,6 +167,8 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var activitySent: [UInt64] = []
     public var activityReceived: [UInt64] = []
     public var total: UInt64 { sent + received }
+    /// What to search the rules for. No rule says "Editor via ssh", which is what such a row is called.
+    var rulesSearch: String { level == .process ? program.map(AppName.ofProcess) ?? title : title }
 }
 
 extension MonitorRow {
