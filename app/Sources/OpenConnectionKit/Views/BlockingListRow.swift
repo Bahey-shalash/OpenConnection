@@ -76,7 +76,7 @@ struct BlockingListRow: View {
         if commands.isBusy(key) {
             ProgressView().controlSize(.small)
         } else if let sub, sub.lastError != nil {
-            Button("Try Again") { update(sub) }.controlSize(.small).disabled(locked).named(tr("Try Again"), for: shortName)
+            Button("Try Again") { update(sub) }.controlSize(.small).named(tr("Try Again"), for: shortName)
         }
         Menu {
             actions
@@ -95,7 +95,7 @@ struct BlockingListRow: View {
     @ViewBuilder private var actions: some View {
         Button("Show Entries") { open(.rules(.blocklist(g.id))) }
         if let sub {
-            Button(sub.lastError == nil ? tr("Update Now") : tr("Try Again")) { update(sub) }.disabled(locked || commands.isBusy(sub.descriptor.id))
+            Button(sub.lastError == nil ? tr("Update Now") : tr("Try Again")) { update(sub) }.disabled(commands.isBusy(sub.descriptor.id))
         } else if repository.groupMetadata[g.id]?.builtInID == nil {
             Button("Import List File…") { importingInto = g.id }.disabled(locked)
         }
