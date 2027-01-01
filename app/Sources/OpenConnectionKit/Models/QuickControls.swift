@@ -56,7 +56,11 @@ import PolicyCore
         guard let beforeLoss, now != .off, now != .notSetUp, now != .protected else { return now }
         return beforeLoss
     }
-    private var allowsByName: Bool { store.repository.rules.individual.contains(where: \.allowsByName) }
+    /// Only a rule in force: one of another profile or of a group that is off opens nothing with the proxy either.
+    private var allowsByName: Bool {
+        let repository = store.repository
+        return repository.rules.individual.contains { $0.allowsByName && repository.isActive($0) }
+    }
     /// The service went away a moment ago and is expected back at once.
     var isReturning: Bool { beforeLoss != nil }
     /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left, or whatever
