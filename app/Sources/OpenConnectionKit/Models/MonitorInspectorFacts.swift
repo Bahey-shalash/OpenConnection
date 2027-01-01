@@ -105,16 +105,18 @@ public struct MonitorRowFacts {
     public var addressText: String {
         addresses.prefix(Self.shownAddresses).joined(separator: "\n") + (addresses.count > Self.shownAddresses ? "\n…" : "")
     }
-    public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") }
+    public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") + (ports.count > Self.shownPorts ? " …" : "") }
 
     /// The rules that decided these connections and the rules written for this program, then the deciding rules that no longer exist.
-    public func rules(from all: RuleList, signature: CodeSignatureInfo? = nil) -> (rules: [Rule], missing: [String]) {
+    /// `signatures` and `seen` are by path, for the app and the helper.
+    func rules(from all: RuleList, signatures: [String: CodeSignatureInfo] = [:], seen: [String: SeenProgram] = [:]) -> (rules: [Rule], missing: [String]) {
         let deciding = Set(records.compactMap(\.ruleID))
         // Only a rule kept whole can name a program, by its path or by the signature of the app at it.
-        let app = processPath.map { AppSubject(path: $0, signature: signature) }
+        let app = processPath.map { AppSubject.of($0, seen: seen[$0]) { signatures[$0] } }
+        let helper = row.via.map { AppSubject.of($0, seen: seen[$0]) { signatures[$0] } }
         let own = all.individual.filter { r in
             app?.isNamed(by: r.process) == true
-                && (row.via == nil || r.helper == nil || AppSubject.isSame(r.helper?.path, row.via))
+                && (r.helper == nil || helper.map { $0.isNamed(by: r.helper) } ?? true)
         }
         let rules = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
         return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())

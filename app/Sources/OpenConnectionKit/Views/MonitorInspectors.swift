@@ -133,9 +133,7 @@ private struct MonitorSummaryInspector: View {
             if monitor.feed.hiddenConnections > 0 {
                 statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
             }
-            if monitor.listIsCut {
-                Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet)
-            }
+            if monitor.listIsCut { CutNote() }
         }
     }
 
@@ -212,6 +210,19 @@ private struct EarlierBytesNote: View {
     }
 }
 
+/// Under what is counted in a list that does not hold every connection.
+private struct CutNote: View {
+    var body: some View { Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet) }
+}
+
+/// Under a list that stops before its end: how many are missing.
+private struct MoreNote: View {
+    let count: Int
+    var body: some View {
+        if count > 0 { Text("\(count) more…").font(.caption).foregroundStyle(.quiet) }
+    }
+}
+
 /// One row of the list: its program or server, the rules, the signature, its connections and where they went.
 private struct MonitorRowInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
@@ -222,8 +233,8 @@ private struct MonitorRowInspector: View {
     let row: MonitorRow
     @Binding var collapsed: Set<String>
     let showSummary: () -> Void
-    /// The app's signature, which most rules for a signed app name it by.
-    @State private var signature: CodeSignatureInfo?
+    /// The signatures of the app and the helper by path, which many rules name them by.
+    @State private var signatures: [String: CodeSignatureInfo] = [:]
 
     var body: some View {
         let facts = MonitorRowFacts(row: row, records: monitor.records(for: row))
@@ -246,6 +257,7 @@ private struct MonitorRowInspector: View {
                     TrafficCapsule(direction: .received, bytes: row.received)
                 }
                 EarlierBytesNote(records: monitor.records(for: row))
+                if monitor.listIsCut { CutNote() }
                 if row.level == .process, let path = facts.processPath ?? row.subtitle {
                     InspectorSection("App", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
                 } else {
@@ -288,6 +300,7 @@ private struct MonitorRowInspector: View {
                             Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.quiet)
                         }.accessibilityElement(children: .combine)
                     }
+                    MoreNote(count: facts.places.count - MonitorRowFacts.shownPlaces)
                 }
                 Divider()
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
@@ -295,15 +308,15 @@ private struct MonitorRowInspector: View {
             }.padding(Theme.Spacing.pt14)
         }.alive()
             .task(id: facts.processPath) {
-                signature = nil
-                if let path = facts.processPath { signature = await CodeSignatureInfo.load(path: path) }
+                signatures = [:]
+                for path in [facts.processPath, row.via].compactMap({ $0 }) { signatures[path] = await CodeSignatureInfo.load(path: path) }
             }
     }
 
     /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
     /// allow and deny menus.
     @ViewBuilder private func rulesSection(_ facts: MonitorRowFacts) -> some View {
-        let found = facts.rules(from: repository.rules, signature: signature)
+        let found = facts.rules(from: repository.rules, signatures: signatures, seen: repository.seenPrograms)
         if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.quiet) }
         ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
             HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -313,6 +326,7 @@ private struct MonitorRowInspector: View {
                     .accessibilityLabel(Text(verbatim: RuleSummary.describe(r) + (r.enabled == false ? ", " + tr("Off") : "")))
             }
         }
+        MoreNote(count: found.rules.count - MonitorRowFacts.shownRules)
         if !found.missing.isEmpty {
             Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.quiet)
         }
