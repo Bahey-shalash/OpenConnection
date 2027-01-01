@@ -9,7 +9,7 @@ extension UserTrafficHistory {
     public mutating func hide(connectionIDs: [String]) -> Int {
         var n = 0
         var emptyPairs = Set<DestinationTable.Key>()
-        var touchedPairs = Set<DestinationTable.Key>()
+        var hiddenTimes: [DestinationTable.Key: ClosedRange<Int64>] = [:]
         var emptyKeys = Set<UInt32>()
         var hiddenFacts = Set<RowFacts>()
         for id in connectionIDs {
@@ -25,7 +25,9 @@ extension UserTrafficHistory {
             }
             if conn.hostKey != Self.none {
                 let pair = DestinationTable.Key(process: conn.processKey, host: conn.hostKey)
-                touchedPairs.insert(pair)
+                let before = hiddenTimes[pair]
+                let first = min(before?.lowerBound ?? conn.firstSeen, conn.firstSeen)
+                hiddenTimes[pair] = first...max(before?.upperBound ?? first, conn.lastSeen, first)
                 if destinations.subtract(pair, counters: conn.totals, address: conn.address, ruleKey: conn.ruleKey) { emptyPairs.insert(pair) }
             }
             for k in keys {
@@ -38,27 +40,51 @@ extension UserTrafficHistory {
             hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
         }
         forget(pairs: emptyPairs, keys: emptyKeys)
-        forgetTimes(of: touchedPairs)
+        forget(hiddenTimes)
         // Nothing of a hidden connection stays in memory either.
         stopSharing(hiddenFacts)
         return n
     }
 
-    /// These pairs were seen when the rows that are left were, and not when a hidden connection was. A pair may be older than the rows: it keeps
-    /// its first time then, and both when no row of it is left.
-    private mutating func forgetTimes(of pairs: Set<DestinationTable.Key>) {
-        guard !pairs.isEmpty else { return }
+    /// The times of hidden connections, by pair, go from the pairs: they were seen when the rows that are left were. What a pair had before the
+    /// rows has no time of its own any more. For that the charts answer, as exactly as they still know.
+    private mutating func forget(_ times: [DestinationTable.Key: ClosedRange<Int64>]) {
+        guard !times.isEmpty else { return }
         var left: [DestinationTable.Key: (first: Int64, last: Int64, connections: UInt64)] = [:]
         for row in connections.values {
             let pair = DestinationTable.Key(process: row.processKey, host: row.hostKey)
-            guard pairs.contains(pair) else { continue }
+            guard times[pair] != nil else { continue }
             let known = left[pair] ?? (row.firstSeen, row.lastSeen, 0)
             left[pair] = (min(known.first, row.firstSeen), max(known.last, row.lastSeen), known.connections &+ row.totals.connections)
         }
-        for (pair, times) in left {
-            destinations.entries[pair]?.lastSeen = times.last
-            if destinations.entries[pair]?.counters.connections == times.connections { destinations.entries[pair]?.firstSeen = times.first }
+        for (pair, hidden) in times {
+            guard var entry = destinations.entries[pair] else { continue }
+            let rows = left[pair]
+            if let rows, rows.connections == entry.counters.connections {
+                (entry.firstSeen, entry.lastSeen) = (rows.first, rows.last)
+            } else {
+                let (tellsFirst, tellsLast) = (entry.firstSeen >= hidden.lowerBound, rows == nil && entry.lastSeen <= hidden.upperBound)
+                let older = tellsFirst || tellsLast ? seenBeforeTheRows(pair) : nil
+                if tellsFirst { entry.firstSeen = [older?.first, rows?.first].compactMap { $0 }.min() ?? beforeTheRows }
+                if let rows { entry.lastSeen = rows.last } else if tellsLast { entry.lastSeen = max(entry.firstSeen, older?.last ?? entry.firstSeen) }
+                entry.firstSeen = min(entry.firstSeen, entry.lastSeen)
+            }
+            destinations.entries[pair] = entry
         }
+    }
+    /// A connection that has no row any more was seen last before this.
+    private var beforeTheRows: Int64 { watermark - configuration.connectionRetentionSeconds }
+    /// The first and the last bucket from before the rows in which both the program and the host have traffic.
+    private func seenBeforeTheRows(_ pair: DestinationTable.Key) -> (first: Int64, last: Int64)? {
+        var found: (first: Int64, last: Int64)?
+        for (tier, spec) in zip(tiers, configuration.tiers) {
+            for (index, bucket) in tier.buckets {
+                let start = index * spec.bucketSeconds
+                guard start < beforeTheRows, bucket[pair.process] != nil, bucket[pair.host] != nil else { continue }
+                found = (min(found?.first ?? start, start), max(found?.last ?? start, start))
+            }
+        }
+        return found
     }
 
     /// Forgets the names and pairs that hold no traffic any more. A row that counts no connection keeps its own all the same: it was

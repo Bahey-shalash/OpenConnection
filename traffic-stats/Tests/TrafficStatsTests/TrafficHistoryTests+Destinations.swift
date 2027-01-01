@@ -219,6 +219,27 @@ extension TrafficHistoryTests {
         #expect(h.destinations().map(\.lastSeen) == [t0 + 200])
     }
 
+    /// Rows are kept for three days and pairs for good: with no row left nothing but the charts knows when the others were there.
+    @Test("a pair whose other connections have no row any more does not tell when the hidden one was there", arguments: [true, false])
+    func aPairWithoutRowsDoesNotTellEither(hiddenIsFirst: Bool) throws {
+        let day: Int64 = 86_400
+        var h = try TrafficHistory(configuration: .allTime)
+        func apply(_ event: TrafficEvent) { #expect(h.apply(.event(event)) == nil) }
+        // The hidden one is open from the start in one case, and opens at the end in the other.
+        if hiddenIsFirst { apply(openEv(t0, "hidden")) }
+        apply(openEv(t0 + 2 * day, "old"))
+        apply(.close(at: t0 + 2 * day + 50, connectionID: "old"))
+        for d in 3...9 where hiddenIsFirst { apply(dataEv(t0 + Int64(d) * day, "hidden", 1, 1)) }
+        apply(openEv(t0 + 9 * day, "elsewhere", host: "other.example"))
+        if !hiddenIsFirst { apply(openEv(t0 + 9 * day + 77, "hidden")) }
+        #expect(h.hide(connectionIDs: ["hidden"]) == 1)
+        let pair = try #require(h.destinations().first { $0.host == "cdn.example.com" })
+        #expect(pair.connections == 1)
+        #expect(abs(pair.lastSeen - (t0 + 2 * day)) <= 3_600, "the hour that the charts still know of the old one")
+        #expect(abs(pair.firstSeen - (t0 + 2 * day)) <= 3_600)
+        #expect(pair.firstSeen <= pair.lastSeen)
+    }
+
     @Test("a store without a destination table has no rows")
     func aStoreWithoutADestinationTableHasNoRows() throws {
         var h = try TrafficHistory()
