@@ -74,7 +74,7 @@ import PolicyCore
         let status = MenuBarStatus(
             protection: controls.protection, inactivityWarning: choices.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: choices.silentModeSymbol, flashOnBlocked: choices.flashOnBlocked,
-            justBlocked: newDenial != nil, everythingBlocked: controls.everythingBlocked || controls.isHeldClosed)
+            justBlocked: newDenial != nil, everythingBlocked: controls.showsBlocked)
         return Look(status: status, figures: figures(choices), tip: tip)
     }
     private func figures(_ choices: AppSettings.ControlCenter) -> [String] {

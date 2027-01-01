@@ -80,7 +80,8 @@ import Testing
         graph.controls.blockAllTraffic = true
         graph.store.settings.general.filterEnabled = false
         graph.store.mirror.suspendRemote()
-        #expect(graph.controls.isHeldClosed)
+        #expect(graph.controls.isHeldClosed && graph.controls.showsBlocked, "the marks of the panel and the window go by this")
+        #expect(graph.home.explanation == graph.controls.protectionDetail)
         #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .flat))
         #expect(graph.menuBar.look.name.contains(tr("Everything Blocked")))
     }

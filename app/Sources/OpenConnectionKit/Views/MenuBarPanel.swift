@@ -369,7 +369,7 @@ struct OctopusMark: View {
     var body: some View {
         let pose = menuBar.look.status.face
         ZStack { OctopusShape(pose: pose).id(pose).transition(.opacity) }
-            .foregroundStyle(controls.everythingBlocked ? Theme.deny : controls.protection.tint).motion(.quick, value: pose).accessibilityHidden(true)
+            .foregroundStyle(controls.showsBlocked ? Theme.deny : controls.protection.tint).motion(.quick, value: pose).accessibilityHidden(true)
     }
 }
 
@@ -378,7 +378,7 @@ struct ProtectionSymbol: View {
     @Environment(QuickControls.self) private var controls
     let size: CGFloat
     var body: some View {
-        let blocking = controls.everythingBlocked
+        let blocking = controls.showsBlocked
         let symbol = blocking ? "hand.raised.fill" : controls.protection.symbol
         Image(systemName: symbol).font(.system(size: size, weight: .semibold)).contentTransition(.symbolEffect(.replace))
             .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).motion(.standard, value: symbol).accessibilityHidden(true)

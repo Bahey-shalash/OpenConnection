@@ -16,7 +16,7 @@ struct GlobalControls: ToolbarContent {
 private struct ProtectionMenu: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
-        let blockingAll = controls.everythingBlocked
+        let blockingAll = controls.showsBlocked
         Menu {
             ProtectionMenuItems()
         } label: {

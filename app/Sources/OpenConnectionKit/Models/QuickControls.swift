@@ -117,6 +117,8 @@ import PolicyCore
     }
     /// "Block Everything" is on and something enforces it. With the filter missing nothing is blocked, whatever the switch says.
     public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
+    /// Nothing new gets through: "Block Everything" is enforced, or the filter keeps it so without the service. Every mark of the state shows it.
+    var showsBlocked: Bool { everythingBlocked || isHeldClosed }
     public var operationMode: OperationMode {
         get { store.mode }
         set {
