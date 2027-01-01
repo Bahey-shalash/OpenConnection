@@ -152,3 +152,19 @@ import Testing
         #expect(site.rulesSearch == site.title)
     }
 }
+
+/// Two programs of one name are two rows that read alike.
+@MainActor struct SameNameRowOrderTests {
+    @Test("programs of one name keep their places when one passes the other in traffic", arguments: [MonitorSort.name, .connections, .denied])
+    func sameNamesKeepTheirPlaces(sort: MonitorSort) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func order(_ first: UInt64, _ second: UInt64) -> [String] {
+            var a = MonitorConnection(id: "a", processPath: "/opt/one/node", remoteAddress: "203.0.113.1", firstSeen: now)
+            var b = MonitorConnection(id: "b", processPath: "/opt/two/node", remoteAddress: "203.0.113.2", firstSeen: now)
+            a.sent = first
+            b.sent = second
+            return MonitorAggregator.sorted(MonitorAggregator.rows([a, b], hierarchy: .process), by: sort).map(\.id)
+        }
+        #expect(order(10, 20) == order(20, 10))
+    }
+}

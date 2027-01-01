@@ -75,15 +75,19 @@ public enum MonitorAggregator {
     }
 
     public static func sorted(_ rows: [MonitorRow], by sort: MonitorSort) -> [MonitorRow] {
+        // Two programs of one name read alike. Their ids settle it, or they would swap places each time one passed the other in traffic.
+        func earlier(_ a: MonitorRow, _ b: MonitorRow) -> Bool { a.title != b.title ? a.title < b.title : a.id < b.id }
         func less(_ a: MonitorRow, _ b: MonitorRow) -> Bool {
             switch sort {
-            case .traffic: return a.total != b.total ? a.total > b.total : a.title < b.title
-            case .name: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+            case .traffic: return a.total != b.total ? a.total > b.total : earlier(a, b)
+            case .name:
+                let names = a.title.localizedCaseInsensitiveCompare(b.title)
+                return names == .orderedSame ? a.id < b.id : names == .orderedAscending
             case .lastActivity:
                 return (a.lastActivity ?? .distantPast) != (b.lastActivity ?? .distantPast)
-                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : a.title < b.title
-            case .connections: return a.connections != b.connections ? a.connections > b.connections : a.title < b.title
-            case .denied: return a.denied != b.denied ? a.denied > b.denied : a.title < b.title
+                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : earlier(a, b)
+            case .connections: return a.connections != b.connections ? a.connections > b.connections : earlier(a, b)
+            case .denied: return a.denied != b.denied ? a.denied > b.denied : earlier(a, b)
             }
         }
         return rows.sorted(by: less).map {
