@@ -29,6 +29,8 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     public var country: String?
     public var city: String?
     public var lastRuleID: String?
+    /// The account the service's row is of.
+    var userID: UInt32?
     public var processName: String { (processPath as NSString).lastPathComponent }
 
     static func key(process: String, destination: String) -> String { process + "\u{1f}" + destination.lowercased() }
@@ -57,12 +59,31 @@ extension DestinationRecord {
             }
         }
         lastRuleID = row.ruleID
+        userID = row.userID
+    }
+    /// Takes in what another account did with the same program at the same place. What is said of the latest connection stays.
+    mutating func add(_ other: DestinationRecord) {
+        func sum<Count: FixedWidthInteger>(_ a: Count, _ b: Count) -> Count {
+            let (sum, overflow) = a.addingReportingOverflow(b)
+            return overflow ? .max : sum
+        }
+        addresses += other.addresses.filter { !addresses.contains($0) }
+        firstSeen = min(firstSeen, other.firstSeen)
+        lastSeen = max(lastSeen, other.lastSeen)
+        connections = sum(connections, other.connections)
+        denied = sum(denied, other.denied)
+        bytesSent = sum(bytesSent, other.bytesSent)
+        bytesReceived = sum(bytesReceived, other.bytesReceived)
+        if lastOutcome != other.lastOutcome { lastOutcome = .unknown }
+        if country == nil { (country, city) = (other.country, other.city) }
     }
 }
 
 @MainActor @Observable public final class DestinationLog {
     /// The rows last read from the service, the one seen last first.
     public private(set) var records: [DestinationRecord] = []
+    /// What each account has of the places that several reached, as root and the person do, by key. The list adds them up.
+    @ObservationIgnored private var shares: [String: [DestinationRecord]] = [:]
     /// Why the last read failed or a leftover file could not be removed, nil when neither happened.
     public private(set) var lastError: String?
     /// When the rows were last read, nil before the first read.
@@ -136,10 +157,24 @@ extension DestinationRecord {
         lastRefreshed = clock.now()
     }
 
-    /// Puts these rows in place of the ones shown. A row whose key was given before is dropped. `refresh` uses it; tests set up rows with it.
+    /// Puts these rows in place of the ones shown, the newest first. Rows of one place from several accounts become one. A row that an account gave
+    /// before is dropped. `refresh` uses it; tests set up rows with it.
     func show(_ rows: [DestinationRecord]) {
-        var seen = Set<String>()
-        records = rows.filter { seen.insert($0.key).inserted }
+        var places: [DestinationRecord] = []
+        var index: [String: Int] = [:]
+        shares = [:]
+        for row in rows {
+            guard let place = index[row.key] else {
+                index[row.key] = places.count
+                places.append(row)
+                continue
+            }
+            let known = shares[row.key] ?? [places[place]]
+            guard !known.contains(where: { $0.userID == row.userID }) else { continue }
+            shares[row.key] = known + [row]
+            places[place].add(row)
+        }
+        records = places
         isAway = false
     }
 
@@ -169,13 +204,12 @@ extension DestinationRecord {
             let newest = try? await service.destinations(TrafficDestinationsQuery(sort: .lastSeenDescending, limit: Self.newestCount, offset: 0))
             // The history was erased meanwhile.
             guard let newest, self.lastRefreshed != nil else { return }
+            let known = records.flatMap { shares[$0.key] ?? [$0] }
             // The rows are newest first, so the ones that did not change stand near the front.
-            let front = records.prefix(2 * Self.newestCount)
+            let front = known.prefix(2 * Self.newestCount)
             let changed = newest.map(DestinationRecord.init(row:)).filter { !front.contains($0) }
-            if !changed.isEmpty {
-                let keys = Set(changed.map(\.key))
-                show(changed + records.filter { !keys.contains($0.key) })
-            }
+            // An account's row takes the place of the one it gave before.
+            if !changed.isEmpty { show(changed + known) }
         }
         reading = read
         await read.value
@@ -196,6 +230,7 @@ extension DestinationRecord {
     private func drop() {
         drops += 1
         records = []
+        shares = [:]
         lastRefreshed = nil
     }
 

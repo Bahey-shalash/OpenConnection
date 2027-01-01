@@ -325,3 +325,40 @@ extension DestinationLogTests {
         #expect(!log.isOnItsWay && log.lastError != nil)
     }
 }
+
+extension DestinationLogTests {
+    /// An administrator sees what the service accounts did too, and the same tool runs as root and as the person.
+    @Test("a site that one program reached for two accounts is one line with the numbers of both")
+    func aSiteOfTwoAccountsAddsUp() async throws {
+        func mine(last: Int64 = 1_799_999_000, connections: UInt64 = 3) -> TrafficDestinationRow {
+            var row = row("example.com", first: 1_799_996_400, last: last, connections: connections, allowed: connections, bytesIn: 2_000, bytesOut: 100)
+            row.userID = 501
+            return row
+        }
+        var root = row(
+            "example.com", first: 1_799_000_000, last: 1_799_998_000, connections: 5, allowed: 4, denied: 1, bytesIn: 40, bytesOut: 7, address: "203.0.113.10")
+        root.userID = 0
+        let traffic = service([mine(), root, row("other.example", last: 1_799_998_500)])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        #expect(log.records.map(\.destination) == ["example.com", "other.example"])
+        let both = try #require(log.records.first)
+        #expect(both.connections == 8 && both.denied == 1 && both.bytesReceived == 2_040 && both.bytesSent == 107)
+        #expect(both.firstSeen.timeIntervalSince1970 == 1_799_000_000 && both.lastSeen.timeIntervalSince1970 == 1_799_999_000)
+        #expect(both.lastOutcome == .unknown, "allowed for one, and blocked once for the other")
+        #expect(both.addresses == ["203.0.113.9", "203.0.113.10"])
+        // Reading again brings the same numbers, and a new connection of one account leaves the other's in.
+        await log.refreshNewest()
+        #expect(log.records.first == both)
+        traffic.destinationRows = [mine(last: 1_800_000_000, connections: 4), root]
+        await log.refreshNewest()
+        #expect(log.records.first?.connections == 9 && log.records.first?.bytesReceived == 2_040)
+        root.connections = 6
+        root.allowed = 5
+        root.lastSeen = 1_800_000_005
+        traffic.destinationRows = [root]
+        await log.refreshNewest()
+        #expect(log.records.map(\.connections) == [10, 3])
+    }
+}
