@@ -14,7 +14,7 @@ enum LogCommands {
         }
     }
     static let filterOptions = [
-        OptionSpec(nil, "process", value: "text", help: "Only connections whose process path contains the text."),
+        OptionSpec(nil, "process", value: "text", help: "Only connections whose process path, or that of the tool it ran, contains the text."),
         OptionSpec(nil, "host", value: "text", help: "Only connections whose host name or address contains the text."),
         OptionSpec(nil, "outcome", value: "allowed|denied", help: "Only connections with this outcome."),
         OptionSpec(nil, "rule", value: "rule ID", help: "Only connections decided by this rule.")
@@ -43,13 +43,15 @@ enum LogCommands {
         public var outcome: String, rule: String?, direction: String, transport: String, bytesSent: UInt64, bytesReceived: UInt64, user: UInt32
         /// The name the program gave, which nothing confirms.
         public var reportedHost: String?
+        /// The tool that opened the connection for the program, such as one run in a terminal.
+        public var via: String?
     }
     static func entry(_ r: TrafficConnectionRow) -> LogEntry {
         LogEntry(
             time: Date(timeIntervalSince1970: TimeInterval(r.firstSeen)), flowID: r.connectionID, process: r.process,
             remote: r.remoteAddress ?? r.host ?? "", port: r.remotePort == 0 ? nil : r.remotePort, host: r.host, outcome: r.outcome.rawValue,
             rule: r.ruleID, direction: (r.direction ?? .outgoing).rawValue, transport: (r.transport ?? .tcp).rawValue,
-            bytesSent: r.bytesOut, bytesReceived: r.bytesIn, user: r.userID ?? 0, reportedHost: r.reportedHost)
+            bytesSent: r.bytesOut, bytesReceived: r.bytesIn, user: r.userID ?? 0, reportedHost: r.reportedHost, via: r.via)
     }
     /// The connections seen since `since`, asked for in pages: the whole history of a busy Mac is more than one reply can hold.
     static func entries(since: Date, _ filters: Filters, _ service: any ServiceAPI) async throws -> [LogEntry] {
@@ -94,22 +96,23 @@ enum LogCommands {
         }
     }
     /// Whether the program's path holds the `--process` text and the host name or the address holds the `--host` text.
-    static func matches(process: String, host: String?, address: String?, _ f: Filters) -> Bool {
-        if let p = f.process, !process.localizedCaseInsensitiveContains(p) { return false }
+    static func matches(process: String, via: String? = nil, host: String?, address: String?, _ f: Filters) -> Bool {
+        if let p = f.process, ![process, via ?? ""].contains(where: { $0.localizedCaseInsensitiveContains(p) }) { return false }
         if let h = f.host, !((host ?? "").localizedCaseInsensitiveContains(h) || (address ?? "").localizedCaseInsensitiveContains(h)) { return false }
         return true
     }
     static func matches(_ e: LogEntry, _ f: Filters) -> Bool {
-        if !matches(process: e.process, host: e.reportedHost ?? e.host, address: e.remote, f) { return false }
+        if !matches(process: e.process, via: e.via, host: e.reportedHost ?? e.host, address: e.remote, f) { return false }
         if let o = f.outcome, e.outcome != o { return false }
         if let r = f.rule, e.rule != r { return false }
         return true
     }
+    private static func program(_ path: String, via: String?) -> String { path + (via.map { " via \($0)" } ?? "") }
     private static func claim(_ name: String?) -> String { name.map { " (the program says \($0), not confirmed)" } ?? "" }
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
         let target = Format.target(e.host ?? e.remote, port: e.port, incoming: e.direction == "incoming")
         return
-            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
+            "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(program(e.process, via: e.via))  "
             + "\(e.transport) \(target)"
             + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "") + claim(e.reportedHost)
             + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user)
@@ -208,7 +211,7 @@ enum LogCommands {
             let wanted = sifting ? 500 : min(500, limit - rows.count)
             let page = try await pages.next(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: 0), service)
             rows += page.rows.filter {
-                $0.lastSeen <= last && matches(process: $0.process, host: $0.reportedHost ?? $0.host, address: $0.remoteAddress, filters)
+                $0.lastSeen <= last && matches(process: $0.process, via: $0.via, host: $0.reportedHost ?? $0.host, address: $0.remoteAddress, filters)
             }
             if page.isLast { break }
         }
@@ -223,7 +226,7 @@ enum LogCommands {
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
         return
-            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  "
+            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(program(r.process, via: r.via))  "
             + "\(target)\(claim(r.reportedHost))  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
             + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID)
     }
