@@ -127,41 +127,45 @@ struct DestinationsView: View {
         return Table(
             of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: $columns
         ) {
+            // The columns whose text has a known length take what it needs and no more, so that the rest goes to the names. Together they fit
+            // the smallest window: a table does not make its columns narrower than `ideal` when it opens.
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18).customizationID("verdict")
             TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
                     AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 80, ideal: 110).customizationID("app")
+            }.width(min: 80, ideal: 106).customizationID("app")
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 110, ideal: 160
+                min: 100, ideal: 110
             ).customizationID("site")
-            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 80, ideal: 110).customizationID("location")
+            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 60, ideal: 68, max: 130).customizationID("location")
             TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 96, ideal: 96
+                min: 96, ideal: 96, max: 100
             ).customizationID("connections")
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
-            }.width(min: 44, ideal: 56).customizationID("blocked").defaultVisibility(.hidden)
-            TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 104, ideal: 120).customizationID("data")
+            }.width(min: 44, ideal: 56, max: 80).customizationID("blocked").defaultVisibility(.hidden)
+            TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 148, ideal: 148, max: 152).customizationID("data")
             TableColumn("First seen", value: \.firstSeen) { row in
                 Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 84, ideal: 96).customizationID("firstSeen").defaultVisibility(.hidden)
+            }.width(min: 114, ideal: 114, max: 118).customizationID("firstSeen").defaultVisibility(.hidden)
             TableColumn("Last seen", value: \.lastSeen) { row in
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 80, ideal: 92).customizationID("lastSeen")
-            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 72, ideal: 80)
+            }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
+            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 78, ideal: 78, max: 82)
                 .customizationID("rules")
         } rows: {
             draggable(rows)
         }
     }
     private func location(_ row: DestinationRow) -> some View {
-        Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1)
-            .foregroundStyle(.secondary)
-            // Without the flag, which would be read as another name of the country.
-            .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
+        Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).help(
+            Text(verbatim: row.place)
+        )
+        .foregroundStyle(.secondary)
+        // Without the flag, which would be read as another name of the country.
+        .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
     }
     private func traffic(_ row: DestinationRow) -> some View {
         Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
